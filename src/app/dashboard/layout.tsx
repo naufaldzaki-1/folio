@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { session } from "@/lib/auth";
-import { DashboardShell } from "@/components/DashboardShell";
-import { ConnectionNotice } from "@/components/ConnectionNotice";
+import { DashboardShell } from "@/components/shared/DashboardShell";
+import { ConnectionNotice } from "@/components/shared/ConnectionNotice";
 
 // Only a genuinely anonymous visitor is sent to /login. When the database is
 // unreachable we show a retry screen instead: the cookie is still valid, so a

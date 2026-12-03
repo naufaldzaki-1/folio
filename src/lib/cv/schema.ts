@@ -1,20 +1,15 @@
 import { z } from "zod";
+import {
+  cvSectionKeys,
+  cvSectionLabels,
+  emptyCvContent,
+  type CvContent,
+  type CvEntry,
+  type CvSectionKey,
+} from "./constants";
 
-// A CV section is either a free paragraph (summary) or a list of entries. The
-// user controls the order; the order array is the single source of truth so
-// moving a section never rewrites its content.
-export const cvSectionKeys = ["summary", "education", "experience", "projects", "skills", "certifications", "organizations"] as const;
-export type CvSectionKey = (typeof cvSectionKeys)[number];
-
-export const cvSectionLabels: Record<CvSectionKey, string> = {
-  summary: "Ringkasan profesional",
-  education: "Pendidikan",
-  experience: "Pengalaman kerja / magang",
-  projects: "Proyek dan portofolio",
-  skills: "Keterampilan",
-  certifications: "Sertifikasi dan pelatihan",
-  organizations: "Organisasi dan pengalaman tambahan",
-};
+export { cvSectionKeys, cvSectionLabels, emptyCvContent };
+export type { CvContent, CvEntry, CvSectionKey };
 
 const short = z.string().trim().max(160);
 const body = z.string().trim().max(1200);
@@ -22,15 +17,14 @@ const body = z.string().trim().max(1200);
 export const cvEntrySchema = z.object({
   // `id` keeps React keys stable while entries are reordered or edited.
   id: z.string().trim().min(1).max(64),
-  title: short,          // degree, job title, project name, certification name
-  organization: short,   // campus, company, issuer, organization
+  title: short, // degree, job title, project name, certification name
+  organization: short, // campus, company, issuer, organization
   // Rendered as "Institution - Location" on one line, as the locked format
   // requires. Optional so existing saved documents keep validating.
   location: short.optional(),
   period: z.string().trim().max(60), // "2022 - 2026", "Feb 2025"
-  description: body,     // responsibilities / project detail
+  description: body, // responsibilities / project detail
 });
-export type CvEntry = z.infer<typeof cvEntrySchema>;
 
 export const cvContactSchema = z.object({
   fullName: z.string().trim().min(2, "Nama wajib diisi.").max(120),
@@ -52,7 +46,6 @@ export const cvContentSchema = z.object({
   organizations: z.array(cvEntrySchema).max(12),
   sectionOrder: z.array(z.enum(cvSectionKeys)).min(1).max(cvSectionKeys.length),
 });
-export type CvContent = z.infer<typeof cvContentSchema>;
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "ID tidak valid.");
 
@@ -75,13 +68,3 @@ export const cvAssistResultSchema = z.object({
   usedFacts: z.array(z.string().trim().min(1).max(200)).min(1).max(12),
 });
 export type CvAssistResult = z.infer<typeof cvAssistResultSchema>;
-
-export function emptyCvContent(fullName = ""): CvContent {
-  return {
-    contact: { fullName, headline: "", email: "", phone: "", location: "", links: [] },
-    summary: "",
-    education: [], experience: [], projects: [], certifications: [], organizations: [],
-    skills: [],
-    sectionOrder: ["summary", "education", "experience", "projects", "skills", "certifications", "organizations"],
-  };
-}

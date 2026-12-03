@@ -56,9 +56,6 @@ export async function getCurrentUser() {
   return row.user;
 }
 
-// The dashboard layout and the page below it both need the user. Memoising
-// keeps that to one session query per request instead of one per component.
-export const currentUser = cache(getCurrentUser);
 export type SessionUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 // Three outcomes, not two: see src/lib/session.ts for why this matters.

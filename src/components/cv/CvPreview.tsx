@@ -1,6 +1,6 @@
 "use client";
 import { CV_FORMAT, pointsToPixels } from "@/lib/cv/format";
-import type { CvContent, CvEntry, CvSectionKey } from "@/lib/cv/schema";
+import type { CvContent, CvEntry, CvSectionKey } from "@/lib/cv/constants";
 
 const listSections: CvSectionKey[] = ["education", "experience", "projects", "certifications", "organizations"];
 type Config = { accent?: string; headingStyle?: string };

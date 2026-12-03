@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState } from "react";
-import { cvSectionLabels, type CvContent, type CvEntry, type CvSectionKey } from "@/lib/cv/schema";
+import { cvSectionLabels, type CvContent, type CvEntry, type CvSectionKey } from "@/lib/cv/constants";
 
 const entrySections: CvSectionKey[] = ["education", "experience", "projects", "certifications", "organizations"];
 
@@ -145,11 +145,28 @@ export function CvFormFields({ content, onChange }: { content: CvContent; onChan
       </label>
 
       {/* ── Keterampilan ── */}
-      <label className="block text-sm font-medium">{cvSectionLabels.skills}
-        <span className="ml-1 font-normal text-secondary">(pisahkan dengan koma)</span>
-        <SkillsInput value={content.skills} onChange={skills => patch({ skills })} />
-        <span className="mt-0.5 block text-xs text-secondary">Contoh: SQL, Python, Tableau, Figma, Microsoft Excel</span>
-      </label>
+      <div className="rounded-2xl border border-border bg-background/50 p-4">
+        <label className="block text-sm font-semibold text-text">
+          {cvSectionLabels.skills}
+          <span className="ml-1 font-normal text-secondary">(pisahkan dengan koma)</span>
+          <SkillsInput value={content.skills} onChange={(skills) => patch({ skills })} />
+          <span className="mt-1 block text-xs font-normal text-secondary">
+            Contoh: SQL, Python, Tableau, Figma, Microsoft Excel
+          </span>
+        </label>
+        {content.skills.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {content.skills.map((skill, idx) => (
+              <span
+                key={`${skill}-${idx}`}
+                className="rounded-lg border border-primary/25 bg-white px-3 py-1 text-xs font-semibold text-deep"
+              >
+                {skill}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* ── Entry Sections ── */}
       {entrySections.map(key => {
@@ -157,13 +174,18 @@ export function CvFormFields({ content, onChange }: { content: CvContent; onChan
         const ph = placeholders[key];
         return (
           <div key={key} className="rounded-xl border border-border p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="font-semibold">{cvSectionLabels[key]}</h3>
+                <h3 className="font-bold text-text">
+                  {cvSectionLabels[key]}
+                  <span className="ml-2 rounded-lg border border-primary/25 bg-white px-2 py-0.5 text-xs font-semibold text-deep">
+                    {entries.length}
+                  </span>
+                </h3>
                 <p className="mt-0.5 text-xs text-secondary">{hints[key]}</p>
               </div>
               <button type="button"
-                className="shrink-0 rounded-lg bg-lavender px-3 py-1.5 text-sm font-medium text-deep hover:bg-primary hover:text-white transition-colors"
+                className="min-h-[44px] shrink-0 rounded-xl border border-primary bg-white px-3.5 py-2 text-sm font-semibold text-deep transition-colors hover:bg-primary hover:text-white"
                 onClick={() => addEntry(key)}>
                 + Tambah
               </button>

@@ -1,6 +1,6 @@
 import { session } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { RoadmapWorkspace } from "@/components/RoadmapWorkspace";
+import { RoadmapWorkspace } from "@/components/roadmap/RoadmapWorkspace";
 
 // Replaces three browser round trips (categories, analyses, history) plus a
 // fourth for positions with one server render. Every fetch from the browser to

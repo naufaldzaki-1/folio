@@ -34,24 +34,22 @@ export async function createAndSendOtp(user: { id: string; email: string; name: 
     }
   }
 
-  // Bersihkan OTP lama milik user ini
-  await prisma.emailOtp.deleteMany({
-    where: { userId: user.id },
-  });
-
   const otpCode = generateOtp();
   const codeHash = hashOtp(otpCode);
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
-  await prisma.emailOtp.create({
-    data: {
-      userId: user.id,
-      email: user.email,
-      codeHash,
-      expiresAt,
-      attempts: 0,
-    },
-  });
+  await prisma.$transaction([
+    prisma.emailOtp.deleteMany({ where: { userId: user.id } }),
+    prisma.emailOtp.create({
+      data: {
+        userId: user.id,
+        email: user.email,
+        codeHash,
+        expiresAt,
+        attempts: 0,
+      },
+    }),
+  ]);
 
   // Kirim email
   try {
@@ -139,11 +137,13 @@ export async function verifyOtp(email: string, inputCode: string): Promise<{ suc
 
   // Verifikasi berhasil!
   // Hapus semua OTP user ini dan tandai email_verified = true
-  await prisma.emailOtp.deleteMany({ where: { userId: user.id } });
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { emailVerified: true },
-  });
+  await prisma.$transaction([
+    prisma.emailOtp.deleteMany({ where: { userId: user.id } }),
+    prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: true },
+    }),
+  ]);
 
   return { success: true };
 }

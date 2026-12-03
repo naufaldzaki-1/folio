@@ -1,4 +1,4 @@
-import { OtpVerificationForm } from "@/components/OtpVerificationForm";
+import { OtpVerificationForm } from "@/components/auth/OtpVerificationForm";
 
 export default function VerifyOtpPage() {
   return <OtpVerificationForm />;

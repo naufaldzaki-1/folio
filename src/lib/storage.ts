@@ -1,5 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ConfigError } from "@/lib/error-message";
+
+let cachedClient: { key: string; client: SupabaseClient } | null = null;
+let verifiedBucket: { key: string; until: number } | null = null;
 
 // All user documents (uploaded CVs and generated CV PDFs) live in one private
 // bucket, separated by key prefix. The server never exposes a public URL; bytes
@@ -12,24 +15,35 @@ function storageClient() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) throw new ConfigError("Konfigurasi Supabase Storage belum lengkap.");
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const cacheKey = `${url}|${key}`;
+  if (!cachedClient || cachedClient.key !== cacheKey) {
+    cachedClient = {
+      key: cacheKey,
+      client: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }),
+    };
+  }
+  return cachedClient.client;
 }
 
 export function privateStorage() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new ConfigError("Konfigurasi Supabase Storage belum lengkap.");
   return storageClient().storage.from(storageBucket());
 }
 
 // A public bucket would expose every user's CV to the internet, so an existing
 // public bucket is treated as a configuration error instead of being used.
 export async function ensurePrivateBucket() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new ConfigError("Konfigurasi Supabase Storage belum lengkap.");
-  const { data, error } = await storageClient().storage.getBucket(storageBucket());
-  if (error || !data || data.public) throw new ConfigError("Bucket CV tidak tersedia atau bukan private. Periksa konfigurasi Storage.");
+  const bucket = storageBucket();
+  const client = storageClient();
+  const cacheKey = `${cachedClient?.key ?? ""}|${bucket}`;
+  if (verifiedBucket && verifiedBucket.key === cacheKey && Date.now() < verifiedBucket.until) {
+    return;
+  }
+  const { data, error } = await client.storage.getBucket(bucket);
+  if (error || !data || data.public) {
+    verifiedBucket = null;
+    throw new ConfigError("Bucket CV tidak tersedia atau bukan private. Periksa konfigurasi Storage.");
+  }
+  verifiedBucket = { key: cacheKey, until: Date.now() + 60_000 };
 }
 
 export async function uploadPrivate(path: string, body: Buffer, contentType: string) {

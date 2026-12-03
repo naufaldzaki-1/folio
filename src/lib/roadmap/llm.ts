@@ -32,6 +32,7 @@ export async function generateRoadmapContent(input: {
     preferences: input.preferences || null,
   };
   return completeJson(roadmapContentSchema, system, data, {
+    maxTokens: 4096,
     retryHint: `Array weeks harus berisi tepat ${input.slots.length} item, satu item untuk setiap slot minggu, tanpa menggabungkan atau memecah minggu.`,
     refine: value => value.weeks.length === input.slots.length ? value : null,
   });

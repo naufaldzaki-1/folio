@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Logo } from "@/components/Logo";
+import { Logo } from "@/components/shared/Logo";
 import { connectionMessage } from "@/lib/ui-messages";
 
 // Shown instead of redirecting to /login when the database cannot be reached.

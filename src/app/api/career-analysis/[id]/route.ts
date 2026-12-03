@@ -26,10 +26,22 @@ export async function PATCH(request: Request, context: Context) {
   await prisma.careerProfile.updateMany({ where: { id: analysis.sourceProfiles[0].id, userId: auth.user!.id }, data: { extractedProfileJson: profile, userConfirmed: true } });
   return NextResponse.json({ ok: true });
 }
-export async function POST(_request: Request, context: Context) {
+export async function POST(request: Request, context: Context) {
   const auth = await authenticated(); if (auth.error) return auth.error;
   const id = (await context.params).id;
+  // Optional inline profile confirmation lets the UI confirm + analyse in a
+  // single request instead of paying two HTTP + DB round trips back-to-back.
+  const rawBody = await request.json().catch(() => null);
   const analysis = await prisma.careerAnalysis.findFirst({ where: { id, userId: auth.user!.id, status: { in: ["pending", "failed"] } }, include: { sourceProfiles: true } });
+  if (rawBody !== null) {
+    const input = confirmedProfileSchema.safeParse(rawBody);
+    if (!input.success) return NextResponse.json({ error: "Profil tidak valid. Periksa semua field." }, { status: 400 });
+    if (!analysis || !analysis.sourceProfiles.length) return NextResponse.json({ error: "Draft tidak ditemukan atau sudah diproses." }, { status: 404 });
+    const normalized = normalizeProfile(profileSchema.parse(input.data));
+    await prisma.careerProfile.updateMany({ where: { id: analysis.sourceProfiles[0].id, userId: auth.user!.id }, data: { extractedProfileJson: normalized, userConfirmed: true } });
+    analysis.sourceProfiles[0].extractedProfileJson = normalized;
+    analysis.sourceProfiles[0].userConfirmed = true;
+  }
   const draft = analysis?.sourceProfiles.find(p => p.userConfirmed);
   if (!analysis || !draft) return NextResponse.json({ error: "Konfirmasi profil terlebih dahulu." }, { status: 409 });
   const locked = await prisma.careerAnalysis.updateMany({ where: { id, userId: auth.user!.id, status: { in: ["pending", "failed"] } }, data: { status: "processing" } });

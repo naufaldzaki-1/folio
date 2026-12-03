@@ -1,6 +1,8 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 
-function getTransporter() {
+let cachedTransporter: { key: string; transporter: Transporter } | null = null;
+
+function getTransporter(): Transporter | null {
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT ?? 587);
   const user = process.env.SMTP_USER;
@@ -10,31 +12,46 @@ function getTransporter() {
     return null;
   }
 
-  // Khusus Gmail, gunakan service: "gmail" agar koneksi TLS/port dikelola otomatis dan stabil
-  if (host?.includes("gmail") || user.includes("@gmail.com")) {
-    return nodemailer.createTransport({
-      service: "gmail",
-      auth: { user, pass },
-    });
+  const key = `${host ?? ""}|${port}|${user}|${pass}`;
+  if (cachedTransporter && cachedTransporter.key === key) {
+    return cachedTransporter.transporter;
   }
 
-  if (host) {
-    return nodemailer.createTransport({
+  let transporter: Transporter | null = null;
+  // Khusus Gmail, gunakan service: "gmail" + pool agar koneksi TLS tetap hangat
+  if (host?.includes("gmail") || user.includes("@gmail.com")) {
+    transporter = nodemailer.createTransport({
+      service: "gmail",
+      pool: true,
+      maxConnections: 3,
+      maxMessages: 50,
+      auth: { user, pass },
+    });
+  } else if (host) {
+    transporter = nodemailer.createTransport({
       host,
       port,
+      pool: true,
+      maxConnections: 3,
+      maxMessages: 50,
       secure: port === 465,
       auth: { user, pass },
     });
   }
 
-  return null;
+  if (transporter) {
+    cachedTransporter = { key, transporter };
+  }
+  return transporter;
 }
 
 export async function sendOtpEmail(toEmail: string, name: string, otpCode: string): Promise<boolean> {
   const transporter = getTransporter();
   const user = process.env.SMTP_USER;
   const rawFrom = process.env.SMTP_FROM?.replace(/^"+|"+$/g, "").trim();
-  const from = rawFrom || (user ? { name: "FOLIO Career", address: user } : { name: "FOLIO Career", address: "no-reply@folio-career.com" });
+  const from =
+    rawFrom ||
+    (user ? { name: "FOLIO Career", address: user } : { name: "FOLIO Career", address: "no-reply@folio-career.com" });
 
   if (!transporter) {
     console.error("[Email] Pengiriman gagal: Konfigurasi SMTP belum lengkap di environment.");
@@ -91,8 +108,6 @@ export async function sendOtpEmail(toEmail: string, name: string, otpCode: strin
     });
     return true;
   } catch (error: unknown) {
-    // A catch binding is `unknown`, not `any`: narrow it before reading .message
-    // so a non-Error throw (e.g. a rejected string) cannot crash the log line.
     const detail = error instanceof Error ? error.message : String(error);
     console.error("[Email] Gagal mengirim email OTP via SMTP:", detail || "Error pengiriman email");
     throw new Error("Gagal mengirim email verifikasi ke alamat email kamu. Pastikan alamat email benar.");

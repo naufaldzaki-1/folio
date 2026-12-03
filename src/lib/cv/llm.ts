@@ -103,6 +103,7 @@ export async function rewriteCvContent(input: CvAssistantInput): Promise<CvAssis
     // Echoing existing wording is allowed; inventing new claims is not.
     styleHint: "Gunakan hanya istilah yang sudah ada pada fakta atau keterampilan.",
   }, {
+    maxTokens: 1200,
     retryHint: "Setiap angka dan nama entitas pada text harus berasal dari fakta. usedFacts wajib berisi fakta yang dipakai.",
     refine: value => (groundingCheck(value.text, usable, [...content.skills, role]).ok ? value : null),
   });

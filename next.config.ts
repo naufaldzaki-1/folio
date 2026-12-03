@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // pdfkit reads its .afm font metrics from disk at require time, which breaks
-  // when webpack bundles it. Keeping it external means Node resolves the real
-  // package and its data files at runtime.
-  serverExternalPackages: ["pdfkit"],
+  poweredByHeader: false,
+  // Keep Node-only binary/parser packages out of server/dev bundler tracing so
+  // route compilation stays fast and pdfkit can read its .afm font metrics.
+  serverExternalPackages: ["pdfkit", "pdf-parse", "mammoth", "bcryptjs"],
 };
 export default nextConfig;

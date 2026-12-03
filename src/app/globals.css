@@ -1,6 +1,197 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root { color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; background: #FAFAFC; color: #18181B; }
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #FAFAFC;
+  color: #18181B;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="url"],
+  input[type="tel"],
+  input[type="number"],
+  select,
+  textarea {
+    @apply border-border bg-white text-text transition-colors duration-150;
+  }
+
+  input[type="text"]:focus,
+  input[type="email"]:focus,
+  input[type="password"]:focus,
+  input[type="search"]:focus,
+  input[type="url"]:focus,
+  input[type="tel"]:focus,
+  input[type="number"]:focus,
+  select:focus,
+  textarea:focus {
+    @apply border-primary ring-2 ring-primary/20 outline-none;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
+/* Curved outer notch for the active sidebar tab (matches #FAFAFC main background) */
+.folio-nav-notch-top {
+  background: radial-gradient(circle at 0 0, transparent 20px, #FAFAFC 20.5px);
+}
+
+.folio-nav-notch-bottom {
+  background: radial-gradient(circle at 0 100%, transparent 20px, #FAFAFC 20.5px);
+}
+
+/* Indeterminate processing bar */
+@keyframes folio-progress {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.folio-progress-bar {
+  animation: folio-progress 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folio-progress-bar {
+    animation: none;
+  }
+}
+
+/* SweetAlert2 FOLIO solid-purple theme overrides */
+.swal2-popup.folio-swal-popup {
+  border-radius: 1.5rem !important;
+  border: 1px solid #E4E4E7 !important;
+  padding: 1.75rem 1.5rem !important;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif !important;
+  color: #18181B !important;
+  box-shadow: 0 20px 45px -12px rgba(24, 24, 27, 0.14) !important;
+}
+
+.swal2-popup.folio-swal-toast {
+  border-radius: 1rem !important;
+  border: 1px solid #E4E4E7 !important;
+  padding: 0.85rem 1.1rem !important;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif !important;
+  box-shadow: 0 12px 28px -8px rgba(24, 24, 27, 0.12) !important;
+}
+
+.folio-swal-title {
+  font-size: 1.25rem !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  color: #18181B !important;
+}
+
+.folio-swal-toast .folio-swal-title {
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+}
+
+.folio-swal-html {
+  font-size: 0.875rem !important;
+  line-height: 1.6 !important;
+  color: #71717A !important;
+}
+
+.folio-swal-actions {
+  gap: 0.625rem !important;
+  margin-top: 1.25rem !important;
+}
+
+.folio-swal-confirm {
+  background-color: #8B5CF6 !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  font-size: 0.875rem !important;
+  border-radius: 0.75rem !important;
+  padding: 0.65rem 1.35rem !important;
+  border: none !important;
+  box-shadow: 0 1px 2px rgba(109, 40, 217, 0.15) !important;
+  transition: background-color 150ms ease !important;
+  cursor: pointer !important;
+}
+
+.folio-swal-confirm:hover {
+  background-color: #6D28D9 !important;
+}
+
+.folio-swal-danger {
+  background-color: #DC2626 !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  font-size: 0.875rem !important;
+  border-radius: 0.75rem !important;
+  padding: 0.65rem 1.35rem !important;
+  border: none !important;
+  transition: background-color 150ms ease !important;
+  cursor: pointer !important;
+}
+
+.folio-swal-danger:hover {
+  background-color: #B91C1C !important;
+}
+
+.folio-swal-cancel {
+  background-color: #F5F3FF !important;
+  color: #6D28D9 !important;
+  font-weight: 600 !important;
+  font-size: 0.875rem !important;
+  border-radius: 0.75rem !important;
+  padding: 0.65rem 1.25rem !important;
+  border: 1px solid #E4E4E7 !important;
+  transition: background-color 150ms ease !important;
+  cursor: pointer !important;
+}
+
+.folio-swal-cancel:hover {
+  background-color: #EDE9FE !important;
+}
+
+.swal2-timer-progress-bar {
+  background: #8B5CF6 !important;
+}
+
+.swal2-icon.swal2-question,
+.swal2-icon.swal2-info {
+  border-color: #8B5CF6 !important;
+  color: #6D28D9 !important;
+}

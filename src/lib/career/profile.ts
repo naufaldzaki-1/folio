@@ -1,16 +1,23 @@
-import { profileSchema, type Profile } from "./schema";
+import type { Profile } from "./schema";
+
+const profileCategories = ["education", "experience", "projects", "skills", "certifications"] as const;
 
 // Only collapse items that express the same value in the same category. Different
 // claims (even when their evidence overlaps) remain editable by the user.
-const canonical = (value: string) => value.normalize("NFKC").toLocaleLowerCase("id-ID")
-  .replace(/[\u00ad\u200b-\u200d\ufeff]/g, "")
-  .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+const canonical = (value: string) =>
+  value
+    .normalize("NFKC")
+    .toLocaleLowerCase("id-ID")
+    .replace(/[\u00ad\u200b-\u200d\ufeff]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
 
 export function deduplicateProfile(profile: Profile): Profile {
   const result = {} as Profile;
-  for (const category of profileSchema.keyof().options) {
+  for (const category of profileCategories) {
     const seen = new Set<string>();
-    result[category] = profile[category].filter(item => {
+    result[category] = profile[category].filter((item) => {
       const key = canonical(item.value);
       if (!key || seen.has(key)) return false;
       seen.add(key);
@@ -42,18 +49,21 @@ function groupItems(items: Item[]): Item[] {
     const key = entityKey(item.value) ?? `single-${order.length}`;
     const existing = groups.get(key);
     if (existing) existing.push(item);
-    else { groups.set(key, [item]); order.push(key); }
+    else {
+      groups.set(key, [item]);
+      order.push(key);
+    }
   }
-  return order.map(key => {
+  return order.map((key) => {
     const group = groups.get(key)!;
     if (group.length === 1) return group[0];
     // The shortest value is normally the heading ("FOLIO - ... | 2026").
     const title = [...group].sort((a, b) => a.value.length - b.value.length)[0];
     const head = title.value.split(/[:—–|]| - /)[0].trim();
     const details = group
-      .filter(item => item !== title)
-      .map(item => item.value.slice(head.length).replace(/^[\s:—–|\-]+/, "").trim())
-      .filter(detail => detail && canonical(detail) !== canonical(head));
+      .filter((item) => item !== title)
+      .map((item) => item.value.slice(head.length).replace(/^[\s:—–|\-]+/, "").trim())
+      .filter((detail) => detail && canonical(detail) !== canonical(head));
     const merged = details.length ? `${title.value}: ${details.join("; ")}` : title.value;
     return { value: merged.slice(0, 600), evidence: title.evidence };
   });
@@ -63,9 +73,9 @@ function groupItems(items: Item[]): Item[] {
 export function normalizeProfile(profile: Profile): Profile {
   const deduped = deduplicateProfile(profile);
   const result = {} as Profile;
-  for (const category of profileSchema.keyof().options) {
+  for (const category of profileCategories) {
     const items = deduped[category];
-    const cleaned = category === "education" ? items.filter(item => !ADMIN_DETAIL.test(item.value)) : items;
+    const cleaned = category === "education" ? items.filter((item) => !ADMIN_DETAIL.test(item.value)) : items;
     const merge = category === "education" || category === "experience" || category === "projects";
     result[category] = merge ? groupItems(cleaned) : cleaned;
   }
