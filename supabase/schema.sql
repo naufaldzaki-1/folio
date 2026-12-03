@@ -217,6 +217,7 @@ create index if not exists ai_generation_logs_user_id_idx on public.ai_generatio
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
