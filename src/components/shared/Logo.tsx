@@ -14,9 +14,9 @@ export function Logo({
         <img
           src="/logo/3.png?v=2"
           alt="FOLIO: AI CV Builder"
-          width={841}
-          height={383}
-          className="h-auto w-full max-w-[165px] select-none object-contain"
+          width={741}
+          height={183}
+          className="h-auto w-full max-w-[125px] select-none object-contain"
         />
       </div>
     );

@@ -26,11 +26,20 @@ const FONT_CANDIDATES: Record<string, string[]> = {
 function fontDir() {
   const fromEnv = process.env.CV_FONT_DIR;
   if (fromEnv && existsSync(fromEnv)) return fromEnv;
-  return "C:\\Windows\\Fonts";
+  for (const dir of [
+    "C:\\Windows\\Fonts",
+    "/usr/share/fonts/truetype/liberation",
+    "/usr/share/fonts/truetype/dejavu",
+    "/usr/share/fonts/liberation",
+  ]) {
+    if (existsSync(dir)) return dir;
+  }
+  return "";
 }
 
 function resolveFont(kind: keyof typeof FONT_CANDIDATES): string | null {
   const dir = fontDir();
+  if (!dir) return null;
   for (const name of FONT_CANDIDATES[kind]) {
     const full = join(dir, name);
     if (existsSync(full)) return full;
