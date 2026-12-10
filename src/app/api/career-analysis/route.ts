@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticated } from "@/lib/career/http";
+import { authenticated } from "@/lib/api";
 
 export async function GET() {
   const auth = await authenticated(); if (auth.error) return auth.error;

@@ -1,5 +1,6 @@
+import { z } from "zod";
 import { completeJson } from "@/lib/career/llm";
-import { cvAssistResultSchema, type CvAssistResult, type CvContent } from "./schema";
+import { cvAssistResultSchema, type CvAssistResult, type CvContent, type CvEntry, type CvExportLanguage } from "./schema";
 
 // Numbers are the most common fabricated detail ("meningkatkan 40%"). Every
 // number in the AI text must already exist in the facts the user supplied.
@@ -107,4 +108,93 @@ export async function rewriteCvContent(input: CvAssistantInput): Promise<CvAssis
     retryHint: "Setiap angka dan nama entitas pada text harus berasal dari fakta. usedFacts wajib berisi fakta yang dipakai.",
     refine: value => (groundingCheck(value.text, usable, [...content.skills, role]).ok ? value : null),
   });
+}
+
+const translatedEntrySchema = z.object({
+  id: z.string(),
+  title: z.string().max(160),
+  description: z.string().max(1200),
+});
+
+const translatedCvSchema = z.object({
+  headline: z.string().max(140),
+  summary: z.string().max(1400),
+  education: z.array(translatedEntrySchema),
+  experience: z.array(translatedEntrySchema),
+  projects: z.array(translatedEntrySchema),
+  certifications: z.array(translatedEntrySchema),
+  organizations: z.array(translatedEntrySchema),
+});
+
+function mergeEntries(original: CvEntry[], translated: z.infer<typeof translatedEntrySchema>[]): CvEntry[] {
+  const byId = new Map(translated.map((item) => [item.id, item]));
+  return original.map((entry) => {
+    const match = byId.get(entry.id);
+    if (!match) return entry;
+    return {
+      ...entry,
+      title: match.title.trim() || entry.title,
+      description: match.description.trim() || entry.description,
+    };
+  });
+}
+
+/**
+ * Translates prose fields of a CV into the chosen export language while keeping
+ * contact info, organizations, dates, numbers, and skill names strictly intact.
+ * Falls back gracefully to the original content if LLM is unavailable.
+ */
+export async function translateCvForExport(
+  content: CvContent,
+  language: CvExportLanguage,
+): Promise<CvContent> {
+  if (language === "id") return content;
+
+  const hasText =
+    Boolean(content.contact.headline.trim()) ||
+    Boolean(content.summary.trim()) ||
+    content.education.length > 0 ||
+    content.experience.length > 0 ||
+    content.projects.length > 0 ||
+    content.certifications.length > 0 ||
+    content.organizations.length > 0;
+  if (!hasText) return content;
+
+  try {
+    const system = [
+      "Task: translate the provided CV fields into natural, professional ATS-friendly English.",
+      "Output pure JSON matching {\"headline\": string, \"summary\": string, \"education\": [{\"id\": string, \"title\": string, \"description\": string}], \"experience\": [...], \"projects\": [...], \"certifications\": [...], \"organizations\": [...]}.",
+      "STRICT RULES: keep every id identical; never invent numbers, metrics, dates, companies, degrees, or skills; keep proper nouns, brand names, and technical terms intact; preserve bullet line breaks (\\n); do not add markdown.",
+    ].join(" ");
+
+    const pick = (entries: CvEntry[]) =>
+      entries.map(({ id, title, description }) => ({ id, title, description }));
+
+    const translated = await completeJson(translatedCvSchema, system, {
+      headline: content.contact.headline,
+      summary: content.summary,
+      education: pick(content.education),
+      experience: pick(content.experience),
+      projects: pick(content.projects),
+      certifications: pick(content.certifications),
+      organizations: pick(content.organizations),
+    });
+
+    return {
+      ...content,
+      contact: {
+        ...content.contact,
+        headline: translated.headline.trim() || content.contact.headline,
+      },
+      summary: translated.summary.trim() || content.summary,
+      education: mergeEntries(content.education, translated.education),
+      experience: mergeEntries(content.experience, translated.experience),
+      projects: mergeEntries(content.projects, translated.projects),
+      certifications: mergeEntries(content.certifications, translated.certifications),
+      organizations: mergeEntries(content.organizations, translated.organizations),
+    };
+  } catch {
+    // Graceful fallback: still export PDF with English section headings
+    return content;
+  }
 }

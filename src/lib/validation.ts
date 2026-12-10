@@ -54,12 +54,44 @@ export function validateName(rawName: string): { valid: boolean; error?: string;
   return { valid: true, name };
 }
 
+export type PasswordRuleCheck = {
+  minLength: boolean;
+  maxLength: boolean;
+  hasUppercase: boolean;
+  hasSymbol: boolean;
+};
+
+export function checkPasswordRules(password: string): PasswordRuleCheck {
+  const value = password ?? "";
+  return {
+    minLength: value.length >= 8,
+    maxLength: value.length <= 128,
+    hasUppercase: /[A-Z]/.test(value),
+    hasSymbol: /[^A-Za-z0-9\s]/.test(value),
+  };
+}
+
 export function validatePassword(password: string): { valid: boolean; error?: string } {
-  if (!password || password.length < 8) {
-    return { valid: false, error: "Password minimal 8 karakter." };
+  if (!password) {
+    return { valid: false, error: "Password wajib diisi." };
   }
-  if (password.length > 128) {
+  const rules = checkPasswordRules(password);
+  if (!rules.maxLength) {
     return { valid: false, error: "Password maksimal 128 karakter." };
   }
+
+  const missing: string[] = [];
+  if (!rules.minLength) missing.push("minimal 8 karakter");
+  if (!rules.hasUppercase) missing.push("minimal 1 huruf besar (A-Z)");
+  if (!rules.hasSymbol) missing.push("minimal 1 simbol (contoh: !@#$%)");
+
+  if (missing.length > 0) {
+    const joined =
+      missing.length === 1
+        ? missing[0]
+        : `${missing.slice(0, -1).join(", ")} dan ${missing[missing.length - 1]}`;
+    return { valid: false, error: `Password belum memenuhi syarat: kurang ${joined}.` };
+  }
+
   return { valid: true };
 }

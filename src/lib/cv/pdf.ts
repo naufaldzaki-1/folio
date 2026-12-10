@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import PDFDocument from "pdfkit";
-import { cvContentSchema, type CvContent, type CvEntry, type CvSectionKey } from "./schema";
+import { cvContentSchema, type CvContent, type CvEntry, type CvExportLanguage, type CvSectionKey } from "./schema";
 import { CV_FORMAT, lineGapFor } from "./format";
 
 
@@ -61,20 +61,31 @@ function splitLeadIn(text: string): { lead: string; rest: string } | null {
   return match ? { lead: `${match[1]}:`, rest: ` ${match[2]}` } : null;
 }
 
-// Title Case section titles.
-const formatLabels: Partial<Record<CvSectionKey, string>> = {
-  education: "Pendidikan",
-  experience: "Pengalaman Kerja",
-  organizations: "Pengalaman Organisasi",
-  projects: "Proyek dan Portofolio",
-  certifications: "Sertifikasi dan Pelatihan",
-  skills: "Keterampilan",
+// Title Case section titles per export language.
+const formatLabelsByLang: Record<CvExportLanguage, Partial<Record<CvSectionKey, string>>> = {
+  id: {
+    education: "Pendidikan",
+    experience: "Pengalaman Kerja",
+    organizations: "Pengalaman Organisasi",
+    projects: "Proyek dan Portofolio",
+    certifications: "Sertifikasi dan Pelatihan",
+    skills: "Keterampilan",
+  },
+  en: {
+    education: "Education",
+    experience: "Work Experience",
+    organizations: "Organizational Experience",
+    projects: "Projects & Portfolio",
+    certifications: "Certifications & Training",
+    skills: "Skills",
+  },
 };
 
-const sectionLabel = (key: CvSectionKey) => formatLabels[key] ?? key;
+const sectionLabel = (key: CvSectionKey, language: CvExportLanguage) =>
+  formatLabelsByLang[language][key] ?? key;
 
 
-export async function renderCvPdf(content: CvContent): Promise<Buffer> {
+export async function renderCvPdf(content: CvContent, language: CvExportLanguage = "id"): Promise<Buffer> {
   const data = cvContentSchema.parse(content);
   const size = CV_FORMAT.pointSizes;
   const gap = CV_FORMAT.spacing;
@@ -90,24 +101,31 @@ export async function renderCvPdf(content: CvContent): Promise<Buffer> {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    // Register the single allowed family. Without Arial the standard Helvetica
-    // is used so an export still works; deployment should set CV_FONT_DIR.
+    // Register the single allowed TTF family when available. On serverless Linux
+    // without Arial/Liberation Sans, use PDFKit's built-in Helvetica family
+    // directly instead of calling registerFont with built-in font names.
     const regular = resolveFont("regular");
+    const hasTtf = Boolean(regular);
     if (regular) {
       doc.registerFont("cv", regular);
       doc.registerFont("cv-bold", resolveFont("bold") ?? regular);
       doc.registerFont("cv-italic", resolveFont("italic") ?? regular);
       doc.registerFont("cv-bold-italic", resolveFont("boldItalic") ?? regular);
-    } else {
-      doc.registerFont("cv", "Helvetica");
-      doc.registerFont("cv-bold", "Helvetica-Bold");
-      doc.registerFont("cv-italic", "Helvetica-Oblique");
-      doc.registerFont("cv-bold-italic", "Helvetica-BoldOblique");
     }
 
     // Every text and rule is black.
     const applyFont = (kind: "regular" | "bold" | "italic", points: number) => {
-      const family = kind === "regular" ? "cv" : kind === "bold" ? "cv-bold" : "cv-italic";
+      const family = hasTtf
+        ? kind === "regular"
+          ? "cv"
+          : kind === "bold"
+            ? "cv-bold"
+            : "cv-italic"
+        : kind === "regular"
+          ? "Helvetica"
+          : kind === "bold"
+            ? "Helvetica-Bold"
+            : "Helvetica-Oblique";
       doc.font(family).fontSize(points).fillColor(CV_FORMAT.color);
       return doc;
     };
@@ -220,7 +238,7 @@ export async function renderCvPdf(content: CvContent): Promise<Buffer> {
 
       if (key === "skills") {
         if (!data.skills.length) continue;
-        sectionHeading(sectionLabel(key));
+        sectionHeading(sectionLabel(key, language));
         applyFont("regular", size.bullet);
         doc.text(data.skills.join(", "), MARGIN, doc.y, { width: CONTENT_WIDTH, lineGap: lineGapFor(size.bullet) });
         doc.y += gap.betweenEntries;
@@ -231,7 +249,7 @@ export async function renderCvPdf(content: CvContent): Promise<Buffer> {
       const items = data[key as Exclude<CvSectionKey, "summary" | "skills">];
       if (!items.length) continue;
 
-      sectionHeading(sectionLabel(key));
+      sectionHeading(sectionLabel(key, language));
       for (const item of items) {
         ensureSpace(52);
         renderEntry(item);

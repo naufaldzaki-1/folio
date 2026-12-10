@@ -7,26 +7,9 @@ export default async function Page() {
   if (state.status === "unreachable") return null;
   if (state.status !== "ok") return <AnalysisWorkspace />;
 
-  const analyses = await prisma.careerAnalysis.findMany({
+  const historyCount = await prisma.careerAnalysis.count({
     where: { userId: state.user.id },
-    select: {
-      id: true,
-      status: true,
-      createdAt: true,
-      uploadedFile: { select: { originalFilename: true } },
-      recommendations: {
-        select: { matchScore: true, jobPosition: { select: { title: true } } },
-        orderBy: { rank: "asc" },
-        take: 1,
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 30,
   });
 
-  return (
-    <AnalysisWorkspace
-      initialHistory={analyses.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))}
-    />
-  );
+  return <AnalysisWorkspace initialHistoryCount={historyCount} />;
 }

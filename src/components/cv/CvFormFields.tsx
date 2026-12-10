@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cvSectionLabels, type CvContent, type CvEntry, type CvSectionKey } from "@/lib/cv/constants";
 
 const entrySections: CvSectionKey[] = ["education", "experience", "projects", "certifications", "organizations"];
@@ -46,35 +46,57 @@ const placeholders: Record<string, { title: string; organization: string; period
   },
 };
 
-// Skills input pakai local state supaya user bisa mengetik dengan bebas
-// (termasuk spasi), dan baru diparsing saat blur.
-function SkillsInput({
+// Input daftar dipisah koma (skills / tautan profil) memakai local state agar
+// pengguna bebas mengetik tanda baca (https://, /, ., -, _, ?, =, koma, spasi)
+// tanpa terpotong otomatis oleh re-render, sambil tetap menyinkronkan nilai ke parent.
+function CommaListInput({
   value,
+  maxItems,
+  placeholder,
   onChange,
 }: {
   value: string[];
-  onChange: (skills: string[]) => void;
+  maxItems: number;
+  placeholder: string;
+  onChange: (items: string[]) => void;
 }) {
   const [raw, setRaw] = useState(value.join(", "));
+  const focusedRef = useRef(false);
 
-  function commit(text: string) {
-    const parsed = text
+  useEffect(() => {
+    if (!focusedRef.current) {
+      setRaw(value.join(", "));
+    }
+  }, [value]);
+
+  function parseList(text: string) {
+    return text
       .split(",")
-      .map(s => s.trim())
+      .map((s) => s.trim())
       .filter(Boolean)
-      .slice(0, 60);
-    onChange(parsed);
-    // Normalise display after blur
-    setRaw(parsed.join(", "));
+      .slice(0, maxItems);
   }
 
   return (
     <input
+      type="text"
       className="mt-1 w-full rounded-lg border-border"
-      placeholder="SQL, Python, Tableau, Figma"
+      placeholder={placeholder}
       value={raw}
-      onChange={e => setRaw(e.target.value)}
-      onBlur={e => commit(e.target.value)}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        setRaw(next);
+        onChange(parseList(next));
+      }}
+      onBlur={(e) => {
+        focusedRef.current = false;
+        const parsed = parseList(e.target.value);
+        onChange(parsed);
+        setRaw(parsed.join(", "));
+      }}
     />
   );
 }
@@ -127,11 +149,13 @@ export function CvFormFields({ content, onChange }: { content: CvContent; onChan
               onChange={e => patch({ contact: { ...content.contact, location: e.target.value } })} />
           </label>
           <label className="block text-sm font-medium">Tautan profil
-            <input className="mt-1 w-full rounded-lg border-border"
-              placeholder="linkedin.com/in/nama, github.com/nama"
-              value={content.contact.links.join(", ")}
-              onChange={e => patch({ contact: { ...content.contact, links: e.target.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 5) } })} />
-            <span className="mt-0.5 block text-xs text-secondary">Pisahkan dengan koma. Maks. 5 tautan.</span>
+            <CommaListInput
+              value={content.contact.links}
+              maxItems={5}
+              placeholder="https://linkedin.com/in/nama, https://github.com/nama"
+              onChange={(links) => patch({ contact: { ...content.contact, links } })}
+            />
+            <span className="mt-0.5 block text-xs text-secondary">Pisahkan beberapa tautan dengan koma (,). Maks. 5 tautan.</span>
           </label>
         </div>
       </fieldset>
@@ -149,7 +173,12 @@ export function CvFormFields({ content, onChange }: { content: CvContent; onChan
         <label className="block text-sm font-semibold text-text">
           {cvSectionLabels.skills}
           <span className="ml-1 font-normal text-secondary">(pisahkan dengan koma)</span>
-          <SkillsInput value={content.skills} onChange={(skills) => patch({ skills })} />
+          <CommaListInput
+            value={content.skills}
+            maxItems={60}
+            placeholder="SQL, Python, Tableau, Figma"
+            onChange={(skills) => patch({ skills })}
+          />
           <span className="mt-1 block text-xs font-normal text-secondary">
             Contoh: SQL, Python, Tableau, Figma, Microsoft Excel
           </span>

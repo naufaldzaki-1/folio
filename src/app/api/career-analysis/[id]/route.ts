@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticated, failure } from "@/lib/career/http";
+import { authenticated, failureResponse as failure } from "@/lib/api";
 import { confirmedProfileSchema, profileSchema } from "@/lib/career/schema";
 import { isRecommendable, match } from "@/lib/career/matching";
 import { aiMetadata, summarize } from "@/lib/career/llm";

@@ -98,11 +98,16 @@ export function CvSegmentsReadOnly({ profile }: { profile: Profile }) {
 export function AtsCvInsightCard({
   profile,
   aiNotes,
+  analysisId,
 }: {
   profile: Profile;
   aiNotes?: string[];
+  analysisId?: string;
 }) {
   const audit = useMemo(() => evaluateCvAts(profile), [profile]);
+  const builderHref = analysisId
+    ? `/dashboard/cv-builder?fromAnalysis=${encodeURIComponent(analysisId)}#buat-cv-baru`
+    : "/dashboard/cv-builder";
 
   return (
     <div className="rounded-2xl border border-border bg-white p-6 shadow-sm">
@@ -161,26 +166,35 @@ export function AtsCvInsightCard({
         </div>
       )}
 
-      {/* Actionable ATS layout rules */}
-      <div className="mt-6 rounded-xl border border-border bg-background p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-bold text-text">Panduan Penataan CV Sesuai Standar ATS</h3>
-          <Link
-            href="/dashboard/cv-builder"
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-deep"
-          >
-            Susun CV Standar ATS
-          </Link>
+      {/* Actionable ATS layout rules — hide rebuild CTA when ATS score is already >= 90 */}
+      {audit.score >= 90 ? (
+        <div className="mt-6 rounded-xl border border-emerald-300 bg-white p-4">
+          <p className="text-sm font-bold text-emerald-800">Struktur CV Sudah Sesuai Standar ATS</p>
+          <p className="mt-1 text-xs leading-5 text-secondary">
+            Skor struktur ATS dokumen ini sudah sangat baik ({audit.score}/100). Kamu tidak perlu menyusun ulang CV dan bisa langsung fokus pada pencocokan posisi karier atau penyusunan Career Roadmap.
+          </p>
         </div>
-        <ul className="mt-3 space-y-2 text-xs leading-5 text-secondary">
-          {audit.layoutTips.map((tip, idx) => (
-            <li key={idx} className="flex gap-2">
-              <span className="font-bold text-primary" aria-hidden="true">•</span>
-              <span>{tip}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      ) : (
+        <div className="mt-6 rounded-xl border border-border bg-background p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-bold text-text">Panduan Penataan CV Sesuai Standar ATS</h3>
+            <Link
+              href={builderHref}
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-deep"
+            >
+              Susun CV Standar ATS
+            </Link>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs leading-5 text-secondary">
+            {audit.layoutTips.map((tip, idx) => (
+              <li key={idx} className="flex gap-2">
+                <span className="font-bold text-primary" aria-hidden="true">•</span>
+                <span>{tip}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

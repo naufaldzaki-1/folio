@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CvFormFields } from "@/components/cv/CvFormFields";
 import { DashboardLoadingSkeleton } from "@/components/shared/DashboardLoadingSkeleton";
 import { CheckItem, PageHeader, SideCard, StatusBadge } from "@/components/shared/PageLayout";
@@ -20,7 +20,7 @@ type DocumentRow = {
   template: { name: string };
 };
 
-export type InitialCvBuilderData = {
+type InitialCvBuilderData = {
   templates: Template[];
   documents: DocumentRow[];
   analyses: { id: string; createdAt: string }[];
@@ -61,15 +61,18 @@ export function CvBuilderWorkspace({ initial }: { initial?: InitialCvBuilderData
     })();
   }, [initial]);
 
-  async function importFromAnalysis(analysisId: string) {
+  const autoImportedRef = useRef(false);
+
+  const importFromAnalysis = useCallback(async (analysisId: string, silent = false) => {
     setBusyStep("import");
     try {
       const body = await requestJson<{
         analysis: {
+          uploadedFile?: { originalFilename?: string | null } | null;
           careerProfile?: { extractedProfileJson?: Record<string, { value: string }[]> };
           sourceProfiles?: { extractedProfileJson?: Record<string, { value: string }[]> }[];
         };
-      }>(`/api/career-analysis/${analysisId}`);
+      }>(`/api/career-analysis/${encodeURIComponent(analysisId)}`);
       const profile =
         body.analysis.careerProfile?.extractedProfileJson ?? body.analysis.sourceProfiles?.[0]?.extractedProfileJson;
       if (!profile) throw new Error("Profil analisis belum tersedia.");
@@ -81,6 +84,8 @@ export function CvBuilderWorkspace({ initial }: { initial?: InitialCvBuilderData
           period: "",
           description: withDescription ? item.value : "",
         }));
+      const rawFilename = body.analysis.uploadedFile?.originalFilename?.replace(/\.(pdf|docx)$/i, "").trim();
+      setTitle((current) => current.trim() || (rawFilename ? `CV ATS - ${rawFilename}`.slice(0, 120) : "CV ATS Baru"));
       setContent((current) => ({
         ...current,
         education: entry(profile.education ?? [], "edu", false),
@@ -90,15 +95,30 @@ export function CvBuilderWorkspace({ initial }: { initial?: InitialCvBuilderData
         skills: (profile.skills ?? []).map((item) => item.value).slice(0, 60),
       }));
       setBusyStep("");
-      await folioSwal.success(
-        "Data Analisis Dimasukkan!",
-        "Data profil telah dimasukkan sebagai draf awal. Periksa dan lengkapi setiap bagian sebelum disimpan.",
-      );
+      if (silent) {
+        void folioSwal.toast("success", "Data dari CV yang diunggah berhasil diisi otomatis.");
+      } else {
+        await folioSwal.success(
+          "Data Analisis Dimasukkan!",
+          "Data profil telah dimasukkan sebagai draf awal. Periksa dan lengkapi setiap bagian sebelum disimpan.",
+        );
+      }
     } catch (e) {
       setBusyStep("");
       await folioSwal.error("Gagal Mengimpor", e instanceof Error ? e.message : "Gagal mengambil data analisis.");
     }
-  }
+  }, []);
+
+  // Isi data CV otomatis ketika diarahkan dari Career Analysis (?fromAnalysis=<id>)
+  useEffect(() => {
+    if (loading || autoImportedRef.current || typeof window === "undefined") return;
+    const fromAnalysis = new URLSearchParams(window.location.search).get("fromAnalysis");
+    if (!fromAnalysis) return;
+    autoImportedRef.current = true;
+    void importFromAnalysis(fromAnalysis, true).then(() => {
+      document.getElementById("buat-cv-baru")?.scrollIntoView({ behavior: "smooth" });
+    });
+  }, [loading, importFromAnalysis]);
 
   async function create() {
     if (!title.trim()) {
@@ -231,9 +251,8 @@ export function CvBuilderWorkspace({ initial }: { initial?: InitialCvBuilderData
                       {item.generatedFileKey && (
                         <a
                           className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-semibold text-text transition-colors hover:border-primary hover:text-deep"
-                          href={`/api/cv-documents/${item.id}/download`}
-                          target="_blank"
-                          rel="noreferrer"
+                          href={`/api/cv-documents/${item.id}/download?download=1`}
+                          download
                         >
                           Unduh PDF
                         </a>

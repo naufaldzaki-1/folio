@@ -38,7 +38,23 @@ test("name validation checks minimum length and letter existence", () => {
   assert.equal(validateName("Naufal Dzaki").valid, true);
 });
 
-test("password validation requires at least 8 characters", () => {
-  assert.equal(validatePassword("1234567").valid, false);
-  assert.equal(validatePassword("12345678").valid, true);
+test("password validation requires min 8 chars, 1 uppercase, and 1 symbol with specific error", () => {
+  const shortOnly = validatePassword("Ab!123");
+  assert.equal(shortOnly.valid, false);
+  assert.match(shortOnly.error ?? "", /minimal 8 karakter/);
+
+  const noUpper = validatePassword("password!1");
+  assert.equal(noUpper.valid, false);
+  assert.match(noUpper.error ?? "", /huruf besar/);
+
+  const noSymbol = validatePassword("Password12");
+  assert.equal(noSymbol.valid, false);
+  assert.match(noSymbol.error ?? "", /simbol/);
+
+  const missingBoth = validatePassword("password12");
+  assert.equal(missingBoth.valid, false);
+  assert.match(missingBoth.error ?? "", /huruf besar/);
+  assert.match(missingBoth.error ?? "", /simbol/);
+
+  assert.equal(validatePassword("Folio@2026").valid, true);
 });

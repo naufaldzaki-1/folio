@@ -257,9 +257,8 @@ export default async function DashboardPage() {
               <div className="flex items-center gap-2">
                 {latestCv?.generatedFileKey && (
                   <a
-                    href={`/api/cv-documents/${latestCv.id}/download`}
-                    target="_blank"
-                    rel="noreferrer"
+                    href={`/api/cv-documents/${latestCv.id}/download?download=1`}
+                    download
                     className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-semibold text-text transition-colors hover:border-primary hover:text-deep"
                   >
                     Unduh PDF

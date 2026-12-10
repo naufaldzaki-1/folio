@@ -49,10 +49,17 @@ export const cvContentSchema = z.object({
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "ID tidak valid.");
 
+export const cvExportLanguageSchema = z.enum(["id", "en"]);
+export type CvExportLanguage = z.infer<typeof cvExportLanguageSchema>;
+
 export const cvDocumentInputSchema = z.object({
   title: z.string().trim().min(2, "Judul CV wajib diisi.").max(120),
   templateId: uuid,
   content: cvContentSchema,
+});
+
+export const cvExportInputSchema = cvDocumentInputSchema.extend({
+  language: cvExportLanguageSchema.default("id"),
 });
 
 export const cvAssistSchema = z.object({

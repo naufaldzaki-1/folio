@@ -106,6 +106,29 @@ export const folioSwal = {
     return Boolean(result.isConfirmed);
   },
 
+  async chooseExportLanguage(): Promise<"id" | "en" | null> {
+    const Swal = await getSwal();
+    const result = await Swal.fire({
+      icon: "question",
+      iconColor: "#8B5CF6",
+      title: "Pilih Bahasa Ekspor PDF",
+      text: "Pilih bahasa yang diinginkan untuk dokumen PDF CV ATS kamu.",
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: "Bahasa Indonesia",
+      denyButtonText: "English",
+      cancelButtonText: "Batal",
+      buttonsStyling: false,
+      customClass: {
+        ...baseClasses,
+        denyButton: "folio-swal-confirm",
+      },
+    });
+    if (result.isConfirmed) return "id";
+    if (result.isDenied) return "en";
+    return null;
+  },
+
   async unverifiedAccount(text: string, onVerify: () => void) {
     const Swal = await getSwal();
     const result = await Swal.fire({

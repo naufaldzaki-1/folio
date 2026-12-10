@@ -1,63 +1,50 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AtsCvInsightCard, CvSegmentsReadOnly } from "@/components/analysis/CvAtsSegments";
-import { PageHeader, SideCard, StatusBadge, StepGuide } from "@/components/shared/PageLayout";
+import { PageHeader, SideCard, StepGuide } from "@/components/shared/PageLayout";
 import { ProcessingOverlay } from "@/components/shared/ProcessingOverlay";
 import { normalizeProfile } from "@/lib/career/profile";
 import type { Profile } from "@/lib/career/schema";
 import { requestJson } from "@/lib/client-fetch";
 import { folioSwal } from "@/lib/swal";
 
-type Item = {
-  id: string;
-  status: string;
-  createdAt: string;
-  uploadedFile?: { originalFilename: string } | null;
-  recommendations: { matchScore: number; jobPosition: { title: string } }[];
-};
-
-export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] }) {
+export function AnalysisWorkspace({ initialHistoryCount = 0 }: { initialHistoryCount?: number }) {
   const router = useRouter();
-  const [history, setHistory] = useState<Item[]>(initialHistory ?? []);
+  const [historyCount, setHistoryCount] = useState(initialHistoryCount);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [id, setId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busyStep, setBusyStep] = useState<"" | "upload" | "confirm" | "resume">("");
   const busy = Boolean(busyStep);
 
-  async function refresh() {
-    try {
-      const body = await requestJson<{ analyses: Item[] }>("/api/career-analysis");
-      setHistory(body.analyses);
-    } catch {
-      // History is a convenience list; a failed refresh must not overwrite state.
-    }
-  }
-
-  useEffect(() => {
-    if (initialHistory) return;
-    void refresh();
-  }, [initialHistory]);
-
-  async function resume(analysisId: string) {
+  const resume = useCallback(async (analysisId: string) => {
     setBusyStep("resume");
     try {
       const result = await requestJson<{ analysis: { sourceProfiles?: { extractedProfileJson?: unknown }[] } }>(
-        `/api/career-analysis/${analysisId}`,
+        `/api/career-analysis/${encodeURIComponent(analysisId)}`,
       );
       const draft = result.analysis.sourceProfiles?.[0]?.extractedProfileJson as Profile | undefined;
       if (!draft) throw new Error("Profil draft tidak tersedia.");
       setId(analysisId);
       setProfile(normalizeProfile(draft));
-      void folioSwal.toast("info", "Segmen CV dan evaluasi ATS dimuat.");
+      void folioSwal.toast("info", "Draft segmen CV dan evaluasi ATS dimuat.");
     } catch (e) {
       await folioSwal.error("Gagal Memuat Draft", e instanceof Error ? e.message : "Gagal memuat draft.");
     } finally {
       setBusyStep("");
     }
-  }
+  }, []);
+
+  // Muat draft otomatis ketika pengguna datang dari /dashboard/analysis/history?resume=<id>
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const resumeId = new URLSearchParams(window.location.search).get("resume");
+    if (resumeId) {
+      void resume(resumeId);
+    }
+  }, [resume]);
 
   async function upload() {
     if (!file) {
@@ -74,7 +61,7 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
       });
       setId(result.id);
       setProfile(normalizeProfile(result.profile));
-      await refresh();
+      setHistoryCount((count) => count + 1);
       setBusyStep("");
       await folioSwal.success(
         "CV Berhasil Dibaca!",
@@ -101,7 +88,6 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
       router.push(`/dashboard/analysis/${id}`);
     } catch (e) {
       setBusyStep("");
-      await refresh();
       await folioSwal.error("Analisis Gagal", e instanceof Error ? e.message : "Analisis gagal.");
     }
   }
@@ -115,7 +101,7 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
             ? "Membaca & memetakan segmen CV..."
             : busyStep === "confirm"
               ? "Menjalankan Career Analysis..."
-              : "Memuat data CV..."
+              : "Memuat draft CV..."
         }
         subtitle={
           busyStep === "upload"
@@ -131,14 +117,12 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
         title="AI Career Analysis"
         description="Unggah CV PDF/DOCX untuk memetakan isi asli CV per segmen, memeriksa keterbacaan struktur ATS, lalu mencocokkannya ke katalog posisi junior."
         actions={
-          history.length > 0 ? (
-            <a
-              href="#riwayat-analisis"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-white px-4 py-2 text-xs font-semibold text-deep transition-colors hover:border-primary"
-            >
-              Riwayat Analisis ({history.length})
-            </a>
-          ) : undefined
+          <Link
+            href="/dashboard/analysis/history"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-deep"
+          >
+            Riwayat &amp; Draft CV ({historyCount})
+          </Link>
         }
       />
 
@@ -232,7 +216,7 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
                 </button>
               </div>
 
-              <AtsCvInsightCard profile={profile} />
+              <AtsCvInsightCard profile={profile} analysisId={id} />
               <CvSegmentsReadOnly profile={profile} />
 
               <div className="flex justify-end">
@@ -246,62 +230,9 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
               </div>
             </div>
           )}
-
-          {/* 3. Analysis History */}
-          <div id="riwayat-analisis" className="scroll-mt-24 rounded-2xl border border-border bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-text">Riwayat Analisis CV</h2>
-                <p className="text-xs text-secondary">Daftar dokumen CV yang pernah kamu unggah dan evaluasi.</p>
-              </div>
-              <span className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-text">
-                {history.length} dokumen
-              </span>
-            </div>
-
-            {history.length ? (
-              <ul className="mt-2 divide-y divide-border">
-                {history.map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4 last:pb-0">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate font-semibold text-text">
-                          {item.uploadedFile?.originalFilename ?? "CV tanpa nama"}
-                        </p>
-                        <StatusBadge status={item.status} />
-                      </div>
-                      <p className="mt-1 text-xs text-secondary">
-                        {new Date(item.createdAt).toLocaleDateString("id-ID")}
-                        {item.recommendations[0]
-                          ? ` · Rekomendasi utama: ${item.recommendations[0].jobPosition.title} (${item.recommendations[0].matchScore}%)`
-                          : " · Belum dilanjutkan ke pencocokan posisi"}
-                      </p>
-                    </div>
-                    {item.status === "pending" || item.status === "failed" ? (
-                      <button
-                        className="min-h-[44px] rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-deep transition-colors hover:border-primary hover:bg-primary hover:text-white"
-                        onClick={() => resume(item.id)}
-                      >
-                        Lanjutkan Analisis
-                      </button>
-                    ) : (
-                      <Link
-                        className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-deep transition-colors hover:border-primary hover:bg-primary hover:text-white"
-                        href={`/dashboard/analysis/${item.id}`}
-                      >
-                        Buka Laporan
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-secondary">Belum ada riwayat analisis. Unggah CV pertamamu pada kartu di atas.</p>
-            )}
-          </div>
         </div>
 
-        {/* Sticky Right Guide */}
+        {/* Clean Sticky Right Sidebar */}
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           <SideCard title="Tahapan Analisis">
             <StepGuide
@@ -313,6 +244,7 @@ export function AnalysisWorkspace({ initialHistory }: { initialHistory?: Item[] 
               ]}
             />
           </SideCard>
+
           <SideCard title="Prinsip Objektivitas">
             <ul className="space-y-2 text-xs leading-5 text-secondary">
               <li>• Isi segmen dikunci sesuai teks asli CV agar penilaian akurat.</li>

@@ -6,11 +6,14 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { ProcessingOverlay } from "@/components/shared/ProcessingOverlay";
 import { folioSwal } from "@/lib/swal";
 import { connectionMessage } from "@/lib/ui-messages";
+import { checkPasswordRules, validateEmail, validateName, validatePassword } from "@/lib/validation";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [emailInput, setEmailInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [formError, setFormError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   // Baca query parameter saat halaman dimuat
@@ -30,20 +33,40 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   }, []);
 
+  const passwordRules = checkPasswordRules(passwordInput);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFormError("");
 
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form));
-    const email = (data.email as string)?.trim().toLowerCase();
+    const rawName = (data.name as string) ?? "";
+    const rawEmail = (data.email as string) ?? "";
+    const rawPassword = (data.password as string) ?? "";
 
-    // Validasi format email di frontend
-    const emailPattern = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
-    if (!email || !emailPattern.test(email)) {
-      await folioSwal.warning(
-        "Format Email Tidak Valid",
-        "Masukkan format email yang benar (contoh: nama@gmail.com).",
-      );
+    if (mode === "register") {
+      const nameCheck = validateName(rawName);
+      if (!nameCheck.valid) {
+        setFormError(nameCheck.error ?? "Nama lengkap tidak valid.");
+        return;
+      }
+    }
+
+    const emailCheck = validateEmail(rawEmail);
+    if (!emailCheck.valid) {
+      setFormError(emailCheck.error ?? "Format email tidak valid.");
+      return;
+    }
+
+    if (mode === "register") {
+      const passwordCheck = validatePassword(rawPassword);
+      if (!passwordCheck.valid) {
+        setFormError(passwordCheck.error ?? "Password tidak memenuhi syarat.");
+        return;
+      }
+    } else if (!rawPassword) {
+      setFormError("Password wajib diisi.");
       return;
     }
 
@@ -66,26 +89,25 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       setLoading(false);
       const message = result.error ?? "Permintaan gagal. Coba lagi.";
       if (response.status === 403 && result.unverified) {
-        const targetEmail = result.email || email;
+        const targetEmail = result.email || emailCheck.email;
         await folioSwal.unverifiedAccount(message, () => {
           router.push(`/verify-otp?email=${encodeURIComponent(targetEmail)}`);
         });
         return;
       }
+      setFormError(message);
       await folioSwal.error(mode === "login" ? "Gagal Masuk" : "Pendaftaran Gagal", message);
       return;
     }
 
     if (mode === "register") {
-      setLoading(false);
-      void folioSwal.toast("success", "Akun dibuat! Cek kode OTP di email kamu.");
-      router.replace(`/verify-otp?email=${encodeURIComponent(email)}`);
+      router.replace(`/verify-otp?email=${encodeURIComponent(emailCheck.email)}`);
       return;
     }
 
-    setLoading(false);
-    void folioSwal.toast("success", "Berhasil masuk! Selamat datang kembali.");
+    // Langsung arahkan ke dashboard tanpa menunggu notifikasi/toast hilang
     router.replace("/dashboard");
+    router.refresh();
   }
 
   return (
@@ -95,7 +117,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         title={mode === "login" ? "Sedang masuk..." : "Mendaftarkan akun..."}
         subtitle={
           mode === "login"
-            ? "Memverifikasi akun dan menyiapkan dashboard kamu."
+            ? "Memverifikasi akun dan membuka dashboard kamu."
             : "Menyimpan data akun dan mengirimkan kode OTP ke email kamu."
         }
       />
@@ -112,7 +134,16 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               : "Mulai perjalanan pengembangan kariermu secara terarah."}
           </p>
 
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          {formError && (
+            <div
+              role="alert"
+              className="mt-5 rounded-xl border border-red-300 bg-white px-4 py-3 text-xs font-medium leading-5 text-red-700"
+            >
+              {formError}
+            </div>
+          )}
+
+          <form onSubmit={submit} noValidate className="mt-6 space-y-4">
             {mode === "register" && (
               <label className="block text-sm font-semibold text-text">
                 Nama lengkap
@@ -122,6 +153,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                   required
                   minLength={2}
                   maxLength={100}
+                  onChange={() => formError && setFormError("")}
                   className="mt-1.5 w-full rounded-xl border-border px-3.5 py-2.5 text-sm font-normal"
                   placeholder="Nama kamu"
                 />
@@ -135,7 +167,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 type="email"
                 required
                 value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
+                onChange={(e) => {
+                  setEmailInput(e.target.value);
+                  if (formError) setFormError("");
+                }}
                 className="mt-1.5 w-full rounded-xl border-border px-3.5 py-2.5 text-sm font-normal"
                 placeholder="nama@email.com"
               />
@@ -149,8 +184,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                   type={showPassword ? "text" : "password"}
                   minLength={8}
                   required
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (formError) setFormError("");
+                  }}
                   className="w-full rounded-xl border-border py-2.5 pl-3.5 pr-24 text-sm font-normal"
-                  placeholder="Minimal 8 karakter"
+                  placeholder={mode === "register" ? "Min. 8 karakter, 1 huruf besar & 1 simbol" : "Masukkan password"}
                 />
                 <button
                   type="button"
@@ -162,10 +202,42 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               </div>
             </label>
 
+            {mode === "register" && (
+              <div className="rounded-xl border border-border bg-background p-3.5">
+                <p className="text-xs font-semibold text-text">Syarat keamanan password:</p>
+                <ul className="mt-2 space-y-1.5 text-xs">
+                  {(
+                    [
+                      [passwordRules.minLength, "Minimal 8 karakter"],
+                      [passwordRules.hasUppercase, "Minimal 1 huruf besar (A-Z)"],
+                      [passwordRules.hasSymbol, "Minimal 1 simbol (contoh: !@#$%&)"],
+                    ] as const
+                  ).map(([ok, label]) => (
+                    <li
+                      key={label}
+                      className={`flex items-center gap-2 ${
+                        ok ? "font-semibold text-emerald-700" : "text-secondary"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                          ok ? "bg-emerald-600 text-white" : "border border-border bg-white text-transparent"
+                        }`}
+                      >
+                        ✓
+                      </span>
+                      <span>{label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-deep disabled:opacity-60"
+              className="mt-2 min-h-[44px] w-full rounded-xl bg-primary py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-deep disabled:opacity-60"
             >
               {loading ? "Memproses..." : mode === "login" ? "Masuk" : "Daftar"}
             </button>

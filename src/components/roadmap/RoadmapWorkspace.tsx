@@ -34,7 +34,7 @@ type RoadmapRow = {
 };
 type Mode = "analysis" | "manual";
 
-export type InitialData = {
+type InitialData = {
   categories: Category[];
   positions: Position[];
   analyses: Analysis[];

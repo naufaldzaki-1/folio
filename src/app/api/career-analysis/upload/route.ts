@@ -1,9 +1,9 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticated, failure } from "@/lib/career/http";
+import { authenticated, failureResponse as failure } from "@/lib/api";
 import { parseCv } from "@/lib/career/parser";
-import { ensurePrivateBucket, privateStorage } from "@/lib/career/storage";
+import { ensurePrivateBucket, privateStorage } from "@/lib/storage";
 import { extractProfile } from "@/lib/career/llm";
 import { maxUploadBytes } from "@/lib/career/schema";
 

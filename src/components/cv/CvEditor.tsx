@@ -38,6 +38,7 @@ export function CvEditor({ id }: { id: string }) {
   const [content, setContent] = useState<CvContent | null>(null);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
   const [busy, setBusy] = useState("");
+  const [exportLang, setExportLang] = useState<"id" | "en">("id");
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<{ text: string; target: string; entryId?: string } | null>(null);
   const [assistTarget, setAssistTarget] = useState("");
@@ -107,19 +108,26 @@ export function CvEditor({ id }: { id: string }) {
 
   async function exportPdf() {
     if (!content) return;
+    const language = await folioSwal.chooseExportLanguage();
+    if (!language) return;
+    setExportLang(language);
     setBusy("export");
     try {
       await requestJson(`/api/cv-documents/${id}/export`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, templateId, content }),
+        body: JSON.stringify({ title, templateId, content, language }),
       });
       setDownloadVersion(Date.now());
       setDocument((current) =>
         current ? { ...current, generatedFileKey: "exported", status: "exported", title } : current,
       );
       setBusy("");
-      await folioSwal.success("PDF Berhasil Dibuat!", 'Klik tombol "Unduh PDF" di kanan atas untuk membuka CV kamu.');
+      const langLabel = language === "en" ? "English" : "Bahasa Indonesia";
+      await folioSwal.success(
+        `PDF (${langLabel}) Berhasil Dibuat!`,
+        'Klik tombol "Unduh PDF" di kanan atas untuk mengunduh CV kamu.',
+      );
     } catch (e) {
       setBusy("");
       await folioSwal.error("Ekspor PDF Gagal", e instanceof Error ? e.message : "Ekspor PDF gagal.");
@@ -169,14 +177,16 @@ export function CvEditor({ id }: { id: string }) {
           busy === "save"
             ? "Menyimpan draf CV..."
             : busy === "export"
-              ? "Mengekspor PDF ATS..."
+              ? `Mengekspor PDF ATS (${exportLang === "en" ? "English" : "Bahasa Indonesia"})...`
               : "AI sedang merapikan kalimat..."
         }
         subtitle={
           busy === "save"
             ? "Menyimpan perubahan dokumen CV kamu."
             : busy === "export"
-              ? "Menyimpan perubahan dan menyusun dokumen PDF sesuai ketentuan format."
+              ? exportLang === "en"
+                ? "Menyesuaikan konten ke bahasa Inggris profesional dan menyusun PDF ATS."
+                : "Menyimpan perubahan dan menyusun dokumen PDF sesuai ketentuan format."
               : "Menyusun ulang kalimat hanya dari fakta yang kamu tulis."
         }
       />
@@ -212,9 +222,8 @@ export function CvEditor({ id }: { id: string }) {
           {document.generatedFileKey && (
             <a
               className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-text transition-colors hover:border-primary hover:text-deep"
-              href={`/api/cv-documents/${id}/download?v=${downloadVersion}`}
-              target="_blank"
-              rel="noreferrer"
+              href={`/api/cv-documents/${id}/download?download=1&v=${downloadVersion}`}
+              download
             >
               Unduh PDF
             </a>

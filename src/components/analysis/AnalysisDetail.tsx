@@ -95,12 +95,14 @@ export function AnalysisDetail({ id }: { id: string }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            <Link
-              href="/dashboard/cv-builder"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-deep transition-colors hover:border-primary hover:bg-white"
-            >
-              Impor ke CV Builder
-            </Link>
+            {(!atsSummary || atsSummary.score < 90) && (
+              <Link
+                href={`/dashboard/cv-builder?fromAnalysis=${encodeURIComponent(id)}#buat-cv-baru`}
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-deep transition-colors hover:border-primary hover:bg-white"
+              >
+                Impor ke CV Builder
+              </Link>
+            )}
             <Link
               href="/dashboard/roadmap"
               className="inline-flex min-h-[44px] items-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-deep"
@@ -273,7 +275,7 @@ export function AnalysisDetail({ id }: { id: string }) {
           {extractedProfile && (
             <>
               <div id="insight-ats" className="scroll-mt-24">
-                <AtsCvInsightCard profile={extractedProfile} aiNotes={insight?.cvEvaluationJson} />
+                <AtsCvInsightCard profile={extractedProfile} aiNotes={insight?.cvEvaluationJson} analysisId={id} />
               </div>
               <div id="segmen-cv" className="scroll-mt-24">
                 <CvSegmentsReadOnly profile={extractedProfile} />
@@ -322,7 +324,9 @@ export function AnalysisDetail({ id }: { id: string }) {
 
           <SideCard title="Langkah Selanjutnya">
             <p className="text-xs leading-5 text-secondary">
-              Gunakan hasil analisis ini sebagai sumber otomatis untuk menyusun jadwal belajar mingguan atau merapikan draf CV satu kolom.
+              {atsSummary && atsSummary.score >= 90
+                ? "Struktur CV kamu sudah sesuai standar ATS. Gunakan hasil analisis ini untuk menyusun jadwal belajar mingguan di Career Roadmap."
+                : "Gunakan hasil analisis ini sebagai sumber otomatis untuk menyusun jadwal belajar mingguan atau merapikan draf CV satu kolom."}
             </p>
             <div className="mt-4 space-y-2.5">
               <Link
@@ -331,12 +335,14 @@ export function AnalysisDetail({ id }: { id: string }) {
               >
                 Buat Career Roadmap
               </Link>
-              <Link
-                href="/dashboard/cv-builder"
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-border bg-white px-4 py-2.5 text-xs font-semibold text-deep transition-colors hover:border-primary"
-              >
-                Buka CV Builder
-              </Link>
+              {(!atsSummary || atsSummary.score < 90) && (
+                <Link
+                  href={`/dashboard/cv-builder?fromAnalysis=${encodeURIComponent(id)}#buat-cv-baru`}
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-border bg-white px-4 py-2.5 text-xs font-semibold text-deep transition-colors hover:border-primary"
+                >
+                  Buka CV Builder
+                </Link>
+              )}
             </div>
           </SideCard>
         </aside>
