@@ -110,31 +110,63 @@ export async function rewriteCvContent(input: CvAssistantInput): Promise<CvAssis
   });
 }
 
+const safeStr = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => (typeof v === "string" ? v.trim() : ""));
+
 const translatedEntrySchema = z.object({
-  id: z.string(),
-  title: z.string().max(160),
-  description: z.string().max(1200),
+  id: safeStr,
+  title: safeStr,
+  description: safeStr,
 });
 
 const translatedCvSchema = z.object({
-  headline: z.string().max(140),
-  summary: z.string().max(1400),
-  education: z.array(translatedEntrySchema),
-  experience: z.array(translatedEntrySchema),
-  projects: z.array(translatedEntrySchema),
-  certifications: z.array(translatedEntrySchema),
-  organizations: z.array(translatedEntrySchema),
+  headline: safeStr.default(""),
+  summary: safeStr.default(""),
+  education: z.array(translatedEntrySchema).optional().default([]),
+  experience: z.array(translatedEntrySchema).optional().default([]),
+  projects: z.array(translatedEntrySchema).optional().default([]),
+  certifications: z.array(translatedEntrySchema).optional().default([]),
+  organizations: z.array(translatedEntrySchema).optional().default([]),
 });
 
+const idToEnPeriodMap: [RegExp, string][] = [
+  [/\bJanuari\b/gi, "January"],
+  [/\bFebruari\b/gi, "February"],
+  [/\bMaret\b/gi, "March"],
+  [/\bApril\b/gi, "April"],
+  [/\bMei\b/gi, "May"],
+  [/\bJuni\b/gi, "June"],
+  [/\bJuli\b/gi, "July"],
+  [/\bAgustus\b/gi, "August"],
+  [/\bAgt\b/gi, "Aug"],
+  [/\bSeptember\b/gi, "September"],
+  [/\bOktober\b/gi, "October"],
+  [/\bOkt\b/gi, "Oct"],
+  [/\bNovember\b/gi, "November"],
+  [/\bDesember\b/gi, "December"],
+  [/\bDes\b/gi, "Dec"],
+  [/\bSekarang\b/gi, "Present"],
+  [/\bSaat ini\b/gi, "Present"],
+];
+
+function translatePeriodToEnglish(period: string): string {
+  let out = period;
+  for (const [pattern, replacement] of idToEnPeriodMap) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
 function mergeEntries(original: CvEntry[], translated: z.infer<typeof translatedEntrySchema>[]): CvEntry[] {
-  const byId = new Map(translated.map((item) => [item.id, item]));
-  return original.map((entry) => {
-    const match = byId.get(entry.id);
-    if (!match) return entry;
+  const byId = new Map(translated.filter((item) => item.id).map((item) => [item.id, item]));
+  return original.map((entry, idx) => {
+    const match = byId.get(entry.id) ?? translated[idx];
     return {
       ...entry,
-      title: match.title.trim() || entry.title,
-      description: match.description.trim() || entry.description,
+      period: translatePeriodToEnglish(entry.period),
+      title: (match?.title || entry.title).slice(0, 160),
+      description: (match?.description || entry.description).slice(0, 1200),
     };
   });
 }
@@ -162,39 +194,55 @@ export async function translateCvForExport(
 
   try {
     const system = [
-      "Task: translate the provided CV fields into natural, professional ATS-friendly English.",
+      "Task: translate ALL Indonesian text in the provided CV fields into natural, professional ATS-friendly English.",
       "Output pure JSON matching {\"headline\": string, \"summary\": string, \"education\": [{\"id\": string, \"title\": string, \"description\": string}], \"experience\": [...], \"projects\": [...], \"certifications\": [...], \"organizations\": [...]}.",
-      "STRICT RULES: keep every id identical; never invent numbers, metrics, dates, companies, degrees, or skills; keep proper nouns, brand names, and technical terms intact; preserve bullet line breaks (\\n); do not add markdown.",
+      "STRICT RULES: translate every Indonesian sentence, job title, degree name, and bullet description into English; keep every id identical; never invent numbers, metrics, dates, companies, or skills; keep proper nouns, company/university names, and technical terms intact; preserve bullet line breaks (\\n); do not add markdown.",
     ].join(" ");
 
     const pick = (entries: CvEntry[]) =>
       entries.map(({ id, title, description }) => ({ id, title, description }));
 
-    const translated = await completeJson(translatedCvSchema, system, {
-      headline: content.contact.headline,
-      summary: content.summary,
-      education: pick(content.education),
-      experience: pick(content.experience),
-      projects: pick(content.projects),
-      certifications: pick(content.certifications),
-      organizations: pick(content.organizations),
-    });
+    const translated = await completeJson(
+      translatedCvSchema,
+      system,
+      {
+        headline: content.contact.headline,
+        summary: content.summary,
+        education: pick(content.education),
+        experience: pick(content.experience),
+        projects: pick(content.projects),
+        certifications: pick(content.certifications),
+        organizations: pick(content.organizations),
+      },
+      { maxTokens: 4096 },
+    );
 
     return {
       ...content,
       contact: {
         ...content.contact,
-        headline: translated.headline.trim() || content.contact.headline,
+        headline: (translated.headline || content.contact.headline).slice(0, 140),
       },
-      summary: translated.summary.trim() || content.summary,
+      summary: (translated.summary || content.summary).slice(0, 1400),
       education: mergeEntries(content.education, translated.education),
       experience: mergeEntries(content.experience, translated.experience),
       projects: mergeEntries(content.projects, translated.projects),
       certifications: mergeEntries(content.certifications, translated.certifications),
       organizations: mergeEntries(content.organizations, translated.organizations),
     };
-  } catch {
-    // Graceful fallback: still export PDF with English section headings
-    return content;
+  } catch (err) {
+    console.error(
+      "[cv-translate] failed:",
+      err instanceof Error ? `${err.name}: ${err.message}` : "unknown",
+    );
+    // Graceful fallback: still translate period names and use English section headings
+    return {
+      ...content,
+      education: content.education.map((e) => ({ ...e, period: translatePeriodToEnglish(e.period) })),
+      experience: content.experience.map((e) => ({ ...e, period: translatePeriodToEnglish(e.period) })),
+      projects: content.projects.map((e) => ({ ...e, period: translatePeriodToEnglish(e.period) })),
+      certifications: content.certifications.map((e) => ({ ...e, period: translatePeriodToEnglish(e.period) })),
+      organizations: content.organizations.map((e) => ({ ...e, period: translatePeriodToEnglish(e.period) })),
+    };
   }
 }
