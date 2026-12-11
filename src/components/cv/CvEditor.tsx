@@ -123,7 +123,7 @@ export function CvEditor({ id }: { id: string }) {
         current ? { ...current, generatedFileKey: "exported", status: "exported", title } : current,
       );
       setBusy("");
-      const langLabel = language === "en" ? "English" : "Bahasa Indonesia";
+      const langLabel = language === "en" ? "Bahasa Inggris" : "Bahasa Indonesia";
       await folioSwal.success(
         `PDF (${langLabel}) Berhasil Dibuat!`,
         'Klik tombol "Unduh PDF" di kanan atas untuk mengunduh CV kamu.',
@@ -177,7 +177,7 @@ export function CvEditor({ id }: { id: string }) {
           busy === "save"
             ? "Menyimpan draf CV..."
             : busy === "export"
-              ? `Mengekspor PDF ATS (${exportLang === "en" ? "English" : "Bahasa Indonesia"})...`
+              ? `Mengekspor PDF ATS (${exportLang === "en" ? "Bahasa Inggris" : "Bahasa Indonesia"})...`
               : "AI sedang merapikan kalimat..."
         }
         subtitle={

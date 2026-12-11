@@ -5,49 +5,48 @@ import type { CvContent, CvEntry, CvSectionKey } from "@/lib/cv/constants";
 const listSections: CvSectionKey[] = ["education", "experience", "projects", "certifications", "organizations"];
 type Config = { accent?: string; headingStyle?: string };
 
-// Web preview of the ATS template. Every value comes from CV_FORMAT, the same
-// module the PDF renderer reads, so "preview looks different from the export"
-// cannot happen again: 11 pt = 14.67 px as the locked requirements state.
-
 const px = pointsToPixels;
 const size = CV_FORMAT.pointSizes;
 const gap = CV_FORMAT.spacing;
-// A4 at 96 dpi: 210 mm = 794 px, 297 mm = 1123 px.
 const A4 = { width: 794, minHeight: 1123 };
 const margin = (CV_FORMAT.marginCm / 2.54) * 96; // 2 cm ≈ 75.6 px
 
 function toBullets(description: string): string[] {
   const lines = description
     .split(/\r?\n/)
-    .map(line => line.replace(/^[\s•\-–—*]+/, "").trim())
+    .map((line) => line.replace(/^[\s•\-–—*]+/, "").trim())
     .filter(Boolean);
-  return lines.length ? lines : (description.trim() ? [description.replace(/^[\s•\-–—*]+/, "").trim()] : []);
+  return lines.length ? lines : description.trim() ? [description.replace(/^[\s•\-–—*]+/, "").trim()] : [];
 }
 
-// §5: the lead-in before the colon is bold ("Kompetisi (2021):").
 function splitLeadIn(text: string) {
   const match = text.match(/^([^:]{1,60}):\s*(.+)$/);
   return match ? { lead: `${match[1]}:`, rest: ` ${match[2]}` } : null;
 }
 
-const formatLabels: Partial<Record<CvSectionKey, string>> = {
-  education: "Pendidikan",
-  experience: "Pengalaman Kerja",
-  organizations: "Pengalaman Organisasi",
-  projects: "Proyek dan Portofolio",
-  certifications: "Sertifikasi dan Pelatihan",
-  skills: "Keterampilan",
+const formatLabels: Record<CvSectionKey, string> = {
+  summary: "Tentang Saya",
+  experience: "PENGALAMAN KERJA",
+  education: "PENDIDIKAN",
+  skills: "KEAHLIAN",
+  certifications: "SERTIFIKASI",
+  projects: "PROYEK & PORTOFOLIO",
+  organizations: "ORGANISASI",
 };
-
 
 export function CvPreview({ content }: { content: CvContent; config?: Config }) {
   const entries = (key: CvSectionKey): CvEntry[] =>
     listSections.includes(key) ? (content[key] as CvEntry[]) : [];
 
-  const contactLine = [content.contact.phone, content.contact.email, ...content.contact.links].filter(Boolean).join(" | ");
-  const summaryText = content.summary.trim() || content.contact.headline;
+  const contactLine = [
+    content.contact.location,
+    content.contact.phone,
+    content.contact.email,
+    ...content.contact.links,
+  ]
+    .filter(Boolean)
+    .join(" | ");
 
-  // Everything is black (§4) and left aligned (§2); line height is 1.15 (§3).
   const body = {
     color: CV_FORMAT.color,
     fontSize: px(size.bullet),
@@ -72,6 +71,27 @@ export function CvPreview({ content }: { content: CvContent; config?: Config }) 
     </h3>
   );
 
+  const renderBullets = (bullets: string[]) =>
+    bullets.length > 0 ? (
+      <ul style={{ margin: "2px 0 0", paddingLeft: 18, listStyleType: "disc" }}>
+        {bullets.map((line, index) => {
+          const lead = splitLeadIn(line);
+          return (
+            <li key={index} style={{ ...body, marginBottom: px(gap.betweenBullets) }}>
+              {lead ? (
+                <>
+                  <strong>{lead.lead}</strong>
+                  {lead.rest}
+                </>
+              ) : (
+                line
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    ) : null;
+
   return (
     <article
       aria-label="Pratinjau CV"
@@ -81,40 +101,70 @@ export function CvPreview({ content }: { content: CvContent; config?: Config }) 
         padding: margin,
         background: "#FFFFFF",
         color: CV_FORMAT.color,
-        // §1: Arial only. Fallbacks are for render safety, not alternatives.
         fontFamily: CV_FORMAT.fontFamily,
         boxShadow: "0 1px 3px rgba(0,0,0,0.12)",
         boxSizing: "border-box",
       }}
     >
-      {/* ── Name: 20 pt, bold, ALL CAPS, left aligned ── */}
-      <h2 style={{ fontSize: px(size.name), fontWeight: 700, lineHeight: CV_FORMAT.spacing.lineHeight, margin: 0, textTransform: "uppercase" }}>
+      {/* Header block aligned with contoh_format.md */}
+      <h2
+        style={{
+          fontSize: px(size.name),
+          fontWeight: 700,
+          lineHeight: CV_FORMAT.spacing.lineHeight,
+          margin: 0,
+          textTransform: "uppercase",
+        }}
+      >
         {content.contact.fullName || "Nama Belum Diisi"}
       </h2>
 
-      {/* ── Contact: plain text, " | " separated, city on its own line ── */}
-      <div style={{ ...body, marginTop: px(gap.nameToContact) }}>
-        {contactLine && <p style={{ margin: 0 }}>{contactLine}</p>}
-        {content.contact.location && <p style={{ margin: 0 }}>{content.contact.location}</p>}
-      </div>
-
-      {/* ── Summary: plain paragraph, no heading ── */}
-      {summaryText && (
-        <p style={{ ...body, marginTop: px(gap.contactToSummary), marginBottom: 0 }}>{summaryText}</p>
+      {content.contact.headline.trim() && (
+        <p style={{ ...body, fontWeight: 700, marginTop: px(gap.nameToContact), marginBottom: 0 }}>
+          {content.contact.headline.trim()}
+        </p>
       )}
 
+      {contactLine && (
+        <p style={{ ...body, marginTop: content.contact.headline.trim() ? 2 : px(gap.nameToContact), marginBottom: 0 }}>
+          {contactLine}
+        </p>
+      )}
 
-      {/* ── Sections ── */}
-      {content.sectionOrder.map(key => {
-        if (key === "summary") return null; // Rendered above, without a heading.
+      <hr
+        style={{
+          border: 0,
+          borderTop: `${CV_FORMAT.ruleWidth}px solid ${CV_FORMAT.color}`,
+          marginTop: px(gap.afterHeading),
+          marginBottom: px(gap.contactToSummary),
+        }}
+      />
 
-        if (key === "skills") {
-          return content.skills.length ? (
+      {/* Sections */}
+      {content.sectionOrder.map((key) => {
+        if (key === "summary") {
+          const summaryText = content.summary.trim();
+          return summaryText ? (
             <section key={key}>
-              {heading(formatLabels.skills ?? "Keterampilan")}
-              <p style={{ ...body, margin: 0 }}>{content.skills.join(", ")}</p>
+              {heading(formatLabels.summary)}
+              <p style={{ ...body, margin: 0 }}>{summaryText}</p>
             </section>
           ) : null;
+        }
+
+        if (key === "skills") {
+          if (!content.skills.length) return null;
+          const hasCategorized = content.skills.some((s) => Boolean(splitLeadIn(s)));
+          return (
+            <section key={key}>
+              {heading(formatLabels.skills)}
+              {hasCategorized ? (
+                renderBullets(content.skills)
+              ) : (
+                <p style={{ ...body, margin: 0 }}>{content.skills.join(", ")}</p>
+              )}
+            </section>
+          );
         }
 
         const items = entries(key);
@@ -122,52 +172,67 @@ export function CvPreview({ content }: { content: CvContent; config?: Config }) 
 
         return (
           <section key={key}>
-            {heading(formatLabels[key] ?? key)}
-            {items.map(item => (
-              <div key={item.id} style={{ marginBottom: px(gap.betweenEntries) }}>
-                {/* Line 1: institution (bold) + " - " + location, date right.
-                    Flex row, never a table (§5). */}
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
-                  <p style={{ ...body, fontWeight: 700, margin: 0 }}>
-                    {item.organization || item.title}
-                    {item.organization && item.location ? (
-                      <span style={{ fontWeight: 400 }}> - {item.location}</span>
-                    ) : null}
-                  </p>
-                  {item.period && <span style={{ ...body, whiteSpace: "nowrap" }}>{item.period}</span>}
-                </div>
-
-                {/* Line 2: degree / role, italic */}
-                {item.organization && item.title && (
-                  <p style={{ ...body, fontStyle: "italic", margin: 0 }}>{item.title}</p>
-                )}
-
-                {/* Bullets with a hanging indent (§3) */}
-                {toBullets(item.description).map((text, index) => {
-                  const lead = splitLeadIn(text);
+            {heading(formatLabels[key])}
+            {key === "certifications" ? (
+              <ul style={{ margin: 0, paddingLeft: 18, listStyleType: "disc" }}>
+                {items.map((item) => {
+                  const titleText = item.title.trim() || item.organization.trim();
+                  const tailParts = [
+                    item.title.trim() ? item.organization.trim() : "",
+                    item.period.trim(),
+                  ].filter(Boolean);
                   return (
-                    <p
-                      key={index}
-                      style={{
-                        ...body,
-                        margin: 0,
-                        marginTop: px(gap.betweenBullets),
-                        paddingLeft: px(12),
-                        textIndent: px(-12),
-                      }}
-                    >
-                      <span>• </span>
-                      {lead ? (
-                        <>
-                          <strong>{lead.lead}</strong>
-                          {lead.rest}
-                        </>
-                      ) : text}
-                    </p>
+                    <li key={item.id} style={{ ...body, marginBottom: px(gap.betweenBullets) }}>
+                      <strong>{titleText}</strong>
+                      {tailParts.length > 0 ? ` - ${tailParts.join(", ")}` : ""}
+                      {renderBullets(toBullets(item.description))}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div>
+                {items.map((item) => {
+                  const bullets = toBullets(item.description);
+                  if (key === "education") {
+                    const isInlineNote = bullets.length === 1 && bullets[0].length <= 60;
+                    const meta = [
+                      (item.location ?? "").trim(),
+                      item.period.trim(),
+                      ...(isInlineNote ? [bullets[0]] : []),
+                    ]
+                      .filter(Boolean)
+                      .join(" • ");
+                    return (
+                      <div key={item.id} style={{ marginBottom: px(gap.betweenEntries) }}>
+                        <p style={{ ...body, margin: 0 }}>
+                          <strong>{item.title.trim() || item.organization.trim()}</strong>
+                          {item.title.trim() && item.organization.trim() ? ` | ${item.organization.trim()}` : ""}
+                        </p>
+                        {meta && (
+                          <p style={{ ...body, fontStyle: "italic", margin: 0 }}>{meta}</p>
+                        )}
+                        {!isInlineNote && renderBullets(bullets)}
+                      </div>
+                    );
+                  }
+
+                  const headerLine = [item.title.trim(), item.organization.trim()].filter(Boolean).join(" | ");
+                  const meta = [(item.location ?? "").trim(), item.period.trim()].filter(Boolean).join(" • ");
+                  return (
+                    <div key={item.id} style={{ marginBottom: px(gap.betweenEntries) }}>
+                      {headerLine && (
+                        <p style={{ ...body, fontWeight: 700, margin: 0 }}>{headerLine}</p>
+                      )}
+                      {meta && (
+                        <p style={{ ...body, fontStyle: "italic", margin: 0 }}>{meta}</p>
+                      )}
+                      {renderBullets(bullets)}
+                    </div>
                   );
                 })}
               </div>
-            ))}
+            )}
           </section>
         );
       })}

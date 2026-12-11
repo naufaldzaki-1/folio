@@ -116,7 +116,7 @@ export const folioSwal = {
       showDenyButton: true,
       showCancelButton: true,
       confirmButtonText: "Bahasa Indonesia",
-      denyButtonText: "English",
+      denyButtonText: "Bahasa Inggris",
       cancelButtonText: "Batal",
       buttonsStyling: false,
       customClass: {

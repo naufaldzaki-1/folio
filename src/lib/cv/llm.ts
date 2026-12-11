@@ -117,12 +117,16 @@ const safeStr = z
 const translatedEntrySchema = z.object({
   id: safeStr,
   title: safeStr,
+  organization: safeStr.optional().default(""),
+  location: safeStr.optional().default(""),
+  period: safeStr.optional().default(""),
   description: safeStr,
 });
 
 const translatedCvSchema = z.object({
   headline: safeStr.default(""),
   summary: safeStr.default(""),
+  skills: z.array(safeStr).optional().default([]),
   education: z.array(translatedEntrySchema).optional().default([]),
   experience: z.array(translatedEntrySchema).optional().default([]),
   projects: z.array(translatedEntrySchema).optional().default([]),
@@ -148,6 +152,7 @@ const idToEnPeriodMap: [RegExp, string][] = [
   [/\bDes\b/gi, "Dec"],
   [/\bSekarang\b/gi, "Present"],
   [/\bSaat ini\b/gi, "Present"],
+  [/\bHingga sekarang\b/gi, "Present"],
 ];
 
 function translatePeriodToEnglish(period: string): string {
@@ -162,18 +167,21 @@ function mergeEntries(original: CvEntry[], translated: z.infer<typeof translated
   const byId = new Map(translated.filter((item) => item.id).map((item) => [item.id, item]));
   return original.map((entry, idx) => {
     const match = byId.get(entry.id) ?? translated[idx];
+    const nextPeriod = translatePeriodToEnglish(match?.period || entry.period);
     return {
       ...entry,
-      period: translatePeriodToEnglish(entry.period),
       title: (match?.title || entry.title).slice(0, 160),
+      organization: (match?.organization || entry.organization).slice(0, 160),
+      location: entry.location ? (match?.location || entry.location).slice(0, 160) : entry.location,
+      period: nextPeriod.slice(0, 60),
       description: (match?.description || entry.description).slice(0, 1200),
     };
   });
 }
 
 /**
- * Translates prose fields of a CV into the chosen export language while keeping
- * contact info, organizations, dates, numbers, and skill names strictly intact.
+ * Translates all Indonesian prose fields of a CV into natural ATS-friendly English
+ * while keeping contact details, dates, numbers, and proper names accurate.
  * Falls back gracefully to the original content if LLM is unavailable.
  */
 export async function translateCvForExport(
@@ -185,6 +193,7 @@ export async function translateCvForExport(
   const hasText =
     Boolean(content.contact.headline.trim()) ||
     Boolean(content.summary.trim()) ||
+    content.skills.length > 0 ||
     content.education.length > 0 ||
     content.experience.length > 0 ||
     content.projects.length > 0 ||
@@ -194,13 +203,21 @@ export async function translateCvForExport(
 
   try {
     const system = [
-      "Task: translate ALL Indonesian text in the provided CV fields into natural, professional ATS-friendly English.",
-      "Output pure JSON matching {\"headline\": string, \"summary\": string, \"education\": [{\"id\": string, \"title\": string, \"description\": string}], \"experience\": [...], \"projects\": [...], \"certifications\": [...], \"organizations\": [...]}.",
-      "STRICT RULES: translate every Indonesian sentence, job title, degree name, and bullet description into English; keep every id identical; never invent numbers, metrics, dates, companies, or skills; keep proper nouns, company/university names, and technical terms intact; preserve bullet line breaks (\\n); do not add markdown.",
+      "Task: translate 100% of Indonesian text in the provided CV into fluent, natural, professional ATS-friendly English. Leave ZERO Indonesian sentences or phrases untranslated.",
+      "Output pure JSON matching {\"headline\": string, \"summary\": string, \"skills\": string[], \"education\": [{\"id\": string, \"title\": string, \"organization\": string, \"location\": string, \"period\": string, \"description\": string}], \"experience\": [...], \"projects\": [...], \"certifications\": [...], \"organizations\": [...]}.",
+      "STRICT RULES: translate every Indonesian sentence, summary, job title, role, degree/major name, generic organization label (e.g. Magang -> Internship, Kepanitiaan -> Committee), period (e.g. Sekarang -> Present, Februari -> February), Indonesian soft-skill name (e.g. Kerja Tim -> Teamwork, Manajemen Waktu -> Time Management), and every bullet description completely into English.",
+      "Keep every id identical; never invent numbers, metrics, dates, companies, degrees, or skills; keep proper brand/school/company names and technical stack names (e.g. Laravel, React, SQL, Figma) intact; preserve bullet line breaks (\\n); do not add markdown.",
     ].join(" ");
 
     const pick = (entries: CvEntry[]) =>
-      entries.map(({ id, title, description }) => ({ id, title, description }));
+      entries.map(({ id, title, organization, location, period, description }) => ({
+        id,
+        title,
+        organization,
+        location: location ?? "",
+        period,
+        description,
+      }));
 
     const translated = await completeJson(
       translatedCvSchema,
@@ -208,6 +225,7 @@ export async function translateCvForExport(
       {
         headline: content.contact.headline,
         summary: content.summary,
+        skills: content.skills,
         education: pick(content.education),
         experience: pick(content.experience),
         projects: pick(content.projects),
@@ -217,6 +235,8 @@ export async function translateCvForExport(
       { maxTokens: 4096 },
     );
 
+    const translatedSkills = translated.skills.filter(Boolean).map((s) => s.slice(0, 80)).slice(0, 60);
+
     return {
       ...content,
       contact: {
@@ -224,6 +244,7 @@ export async function translateCvForExport(
         headline: (translated.headline || content.contact.headline).slice(0, 140),
       },
       summary: (translated.summary || content.summary).slice(0, 1400),
+      skills: translatedSkills.length === content.skills.length ? translatedSkills : content.skills,
       education: mergeEntries(content.education, translated.education),
       experience: mergeEntries(content.experience, translated.experience),
       projects: mergeEntries(content.projects, translated.projects),

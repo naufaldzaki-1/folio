@@ -13,7 +13,12 @@ async function owned(id: string, userId: string) {
 export async function GET(_request: Request, context: Context) {
   const auth = await authenticated(); if (auth.error) return auth.error;
   const item = await owned((await context.params).id, auth.user!.id);
-  return item ? NextResponse.json({ analysis: item }) : NextResponse.json({ error: "Analisis tidak ditemukan." }, { status: 404 });
+  return item
+    ? NextResponse.json({
+        analysis: item,
+        accountUser: { name: auth.user!.name, email: auth.user!.email },
+      })
+    : NextResponse.json({ error: "Analisis tidak ditemukan." }, { status: 404 });
 }
 export async function PATCH(request: Request, context: Context) {
   const auth = await authenticated(); if (auth.error) return auth.error;

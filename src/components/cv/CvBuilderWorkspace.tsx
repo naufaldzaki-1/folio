@@ -8,6 +8,7 @@ import { CheckItem, PageHeader, SideCard, StatusBadge } from "@/components/share
 import { ProcessingOverlay } from "@/components/shared/ProcessingOverlay";
 import { requestJson } from "@/lib/client-fetch";
 import { emptyCvContent, type CvContent } from "@/lib/cv/constants";
+import { prefillCvFromAnalysis } from "@/lib/cv/prefill";
 import { folioSwal } from "@/lib/swal";
 
 type Template = { id: string; name: string; description: string | null; templateConfigJson: { accent?: string } };
@@ -67,40 +68,47 @@ export function CvBuilderWorkspace({ initial }: { initial?: InitialCvBuilderData
     setBusyStep("import");
     try {
       const body = await requestJson<{
+        accountUser?: { name?: string | null; email?: string | null } | null;
         analysis: {
           uploadedFile?: { originalFilename?: string | null } | null;
-          careerProfile?: { extractedProfileJson?: Record<string, { value: string }[]> };
-          sourceProfiles?: { extractedProfileJson?: Record<string, { value: string }[]> }[];
+          careerProfile?: {
+            rawExtractedText?: string | null;
+            extractedProfileJson?: Record<string, { value: string; evidence?: string }[]>;
+          } | null;
+          sourceProfiles?: {
+            rawExtractedText?: string | null;
+            extractedProfileJson?: Record<string, { value: string; evidence?: string }[]>;
+          }[];
+          recommendations?: { jobPosition?: { title?: string | null } | null }[];
+          insights?: { profileSummary?: string | null }[];
         };
       }>(`/api/career-analysis/${encodeURIComponent(analysisId)}`);
-      const profile =
-        body.analysis.careerProfile?.extractedProfileJson ?? body.analysis.sourceProfiles?.[0]?.extractedProfileJson;
-      if (!profile) throw new Error("Profil analisis belum tersedia.");
-      const entry = (items: { value: string }[], prefix: string, withDescription: boolean) =>
-        items.map((item, index) => ({
-          id: `${prefix}-${index}`,
-          title: item.value.slice(0, 160),
-          organization: "",
-          period: "",
-          description: withDescription ? item.value : "",
-        }));
+      const source = body.analysis.careerProfile ?? body.analysis.sourceProfiles?.[0];
+      const profile = source?.extractedProfileJson;
+      const rawText = source?.rawExtractedText ?? body.analysis.sourceProfiles?.[0]?.rawExtractedText ?? "";
+      if (!profile && !rawText) throw new Error("Profil analisis belum tersedia.");
+
+      const prefilled = prefillCvFromAnalysis({
+        rawText,
+        profile,
+        insightSummary: body.analysis.insights?.[0]?.profileSummary ?? null,
+        topRole: body.analysis.recommendations?.[0]?.jobPosition?.title ?? null,
+        fallbackUser: body.accountUser ?? null,
+      });
+
       const rawFilename = body.analysis.uploadedFile?.originalFilename?.replace(/\.(pdf|docx)$/i, "").trim();
-      setTitle((current) => current.trim() || (rawFilename ? `CV ATS - ${rawFilename}`.slice(0, 120) : "CV ATS Baru"));
-      setContent((current) => ({
-        ...current,
-        education: entry(profile.education ?? [], "edu", false),
-        experience: entry(profile.experience ?? [], "exp", true),
-        projects: entry(profile.projects ?? [], "prj", true),
-        certifications: entry(profile.certifications ?? [], "crt", false),
-        skills: (profile.skills ?? []).map((item) => item.value).slice(0, 60),
-      }));
+      setTitle((current) =>
+        current.trim() ||
+        (prefilled.contact.fullName ? `CV ${prefilled.contact.fullName}`.slice(0, 120) : rawFilename ? `CV ATS - ${rawFilename}`.slice(0, 120) : "CV ATS Baru"),
+      );
+      setContent(prefilled);
       setBusyStep("");
       if (silent) {
-        void folioSwal.toast("success", "Data dari CV yang diunggah berhasil diisi otomatis.");
+        void folioSwal.toast("success", "Seluruh data dari CV berhasil diisi otomatis. Lengkapi bagian yang masih kosong saja.");
       } else {
         await folioSwal.success(
-          "Data Analisis Dimasukkan!",
-          "Data profil telah dimasukkan sebagai draf awal. Periksa dan lengkapi setiap bagian sebelum disimpan.",
+          "Data CV Berhasil Diisi Otomatis!",
+          "Nama, kontak, ringkasan, dan seluruh segmen dari CV kamu sudah dimasukkan. Cukup lengkapi bagian yang masih kosong sebelum disimpan.",
         );
       }
     } catch (e) {

@@ -5,10 +5,8 @@ import { Logo } from "@/components/shared/Logo";
 
 const links = [
   { href: "#fitur", label: "Fitur" },
-  { href: "#analisis-ai", label: "Analisis AI" },
   { href: "#rekomendasi", label: "Rekomendasi" },
   { href: "#template", label: "Template" },
-  { href: "#testimoni", label: "Testimoni" },
   { href: "#tentang-kami", label: "Tentang Kami" },
 ];
 
